@@ -87,7 +87,7 @@
     select, input, textarea, button {
       font: inherit;
     }
-    select, input[type="text"], input[type="password"], input[type="date"], input[type="number"], input[type="email"], input[type="tel"], textarea {
+    select, input[type="text"], input[type="date"], input[type="number"], textarea {
       padding: 8px 11px;
       border: 1px solid var(--border);
       border-radius: 9px;
@@ -253,62 +253,6 @@
     }
     .kpi span { display: block; font-size: 0.8rem; color: var(--muted); }
     .kpi strong { font-size: 1.2rem; color: var(--primary-dark); }
-    .auth-wrapper {
-      max-width: 460px;
-      margin: 40px auto;
-      background: var(--surface);
-      border-radius: var(--radius);
-      box-shadow: var(--shadow);
-      padding: 28px 24px;
-      border-top: 5px solid var(--primary);
-    }
-    .auth-header {
-      text-align: center;
-      margin-bottom: 20px;
-    }
-    .auth-header .brand-logo {
-      margin: 0 auto 12px;
-      width: 68px;
-      height: 68px;
-    }
-    .auth-header h1 {
-      margin: 0;
-      font-size: 1.4rem;
-      color: var(--primary-dark);
-    }
-    .auth-header p {
-      margin: 4px 0 0;
-      font-size: 0.88rem;
-      color: var(--muted);
-      font-style: italic;
-    }
-    .auth-error {
-      background: #fbeaea;
-      color: #8f2d2d;
-      border: 1px solid #e5b8b8;
-      padding: 10px 12px;
-      border-radius: 9px;
-      font-size: 0.88rem;
-      margin-bottom: 12px;
-    }
-    .auth-info {
-      background: #eef5f1;
-      color: var(--primary-dark);
-      border: 1px solid #c7ddd2;
-      padding: 10px 12px;
-      border-radius: 9px;
-      font-size: 0.86rem;
-      margin-top: 14px;
-    }
-    .pwd-code {
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      background: var(--surface-alt);
-      padding: 2px 7px;
-      border-radius: 6px;
-      border: 1px solid var(--border);
-      font-weight: 700;
-      color: var(--primary-dark);
-    }
     .modal-backdrop {
       position: fixed;
       inset: 0;
@@ -338,7 +282,35 @@
   </style>
 </head>
 <body>
-  <div id="rootApp"></div>
+  <div class="container">
+    <header class="topbar">
+      <div class="header-row">
+        <div class="brand">
+          <div class="brand-logo" id="headerLogo"></div>
+          <div>
+            <h1>Association Petit Escargot</h1>
+            <p class="motto">« C'est en prenant le temps, que l'on apprend à devenir grand »</p>
+          </div>
+        </div>
+        <div class="controls no-print">
+          <label for="profileSelect" style="font-size:0.82rem;font-weight:600;color:var(--muted)">Profil :</label>
+          <select id="profileSelect" onchange="changeProfile(this.value)">
+            <option value="presidente">Présidente (Céline Combre)</option>
+            <option value="admin">Administrateur</option>
+            <option value="coordinateur">Coordinateur</option>
+            <option value="secretaire">Secrétaire</option>
+            <option value="salarie">Salarié</option>
+            <option value="famille">Parent / Membre usager</option>
+          </select>
+          <button type="button" class="secondary small" id="previewToggleBtn" onclick="togglePreview()">Aperçu adhérent : OFF</button>
+          <button type="button" class="secondary small" onclick="render()" title="Actualiser">↻</button>
+        </div>
+      </div>
+    </header>
+
+    <nav class="main-nav no-print" id="mainNav"></nav>
+    <main id="mainContent"></main>
+  </div>
 
   <div class="modal-backdrop" id="docModal">
     <div class="modal-box">
@@ -351,11 +323,10 @@
   </div>
 
   <script>
-    const STORAGE_KEY = "petit_escargot_app_v2";
-    const SESSION_KEY = "petit_escargot_session_v2";
+    const STORAGE_KEY = "petit_escargot_app_v1";
 
     const PROFILES = {
-      presidente: { label: "Présidente", isAdminOrPres: true },
+      presidente: { label: "Présidente (Céline Combre)", isAdminOrPres: true },
       admin: { label: "Administrateur", isAdminOrPres: true },
       coordinateur: { label: "Coordinateur", isAdminOrPres: false },
       secretaire: { label: "Secrétaire", isAdminOrPres: false },
@@ -367,7 +338,7 @@
       { id: "rh", icon: "📋", title: "Ressources Humaines / Vie du salarié", desc: "Règlement intérieur, mutuelle, fiches de poste et grilles de compétences.", accent: false },
       { id: "reunions", icon: "🗓️", title: "Vie de l'association / Réunions", desc: "Calendrier des prochaines réunions et comptes rendus d'AG.", accent: true },
       { id: "familles", icon: "👨‍👩‍👧", title: "Espace Familles / Membres usagers", desc: "Alertes prioritaires, projets pédagogiques et documents à signer.", accent: false },
-      { id: "adherents", icon: "🐌", title: "Adhérents", desc: "Registre des membres, accès sécurisés, compétences et cotisations.", accent: true },
+      { id: "adherents", icon: "🐌", title: "Adhérents", desc: "Registre des membres, compétences et suivi des cotisations.", accent: true },
       { id: "evenements", icon: "🎉", title: "Événements", desc: "Organisation des sorties, ateliers et temps forts de l'association.", accent: false },
       { id: "tresorerie", icon: "💶", title: "Trésorerie", desc: "Suivi des recettes, dépenses et solde associatif.", accent: true },
       { id: "courses", icon: "🛒", title: "Liste de courses", desc: "Besoins matériels et alimentaires avec impression dédiée.", accent: false },
@@ -385,16 +356,10 @@
       travaux: { presidente: true, admin: true, coordinateur: true, secretaire: true, salarie: true, famille: false }
     };
 
-    function generateTempPassword() {
-      const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-      let code = "ESC-";
-      for (let i = 0; i < 6; i++) {
-        code += chars.charAt(Math.floor(Math.random() * chars.length));
-      }
-      return code;
-    }
-
     const defaultState = {
+      currentProfile: "presidente",
+      previewMember: false,
+      activeTab: "dashboard",
       customLogo: "",
       permissions: JSON.parse(JSON.stringify(DEFAULT_PERMISSIONS)),
       rhDocs: [
@@ -414,32 +379,8 @@
         { id: "fd2", group: "Action requise des parents", title: "Règlement intérieur à signer", mode: "download", content: "Document à consulter, imprimer ou télécharger, signer et remettre à la direction.", fileName: "", fileData: "" }
       ],
       adherents: [
-        {
-          id: "a1",
-          name: "Administrateur",
-          role: "Administrateur du site",
-          profileKey: "admin",
-          password: "ADMIN2026",
-          mustChangePassword: true,
-          address: "",
-          job: "",
-          paidDate: "",
-          paidMode: "",
-          competences: ["Membre du bureau", "Membre du CA", "Membre usager"]
-        },
-        {
-          id: "a2",
-          name: "Céline Combre",
-          role: "Présidente",
-          profileKey: "presidente",
-          password: "CELINE2026",
-          mustChangePassword: true,
-          address: "",
-          job: "",
-          paidDate: "",
-          paidMode: "",
-          competences: ["Membre du bureau", "Membre du CA", "Membre usager"]
-        }
+        { id: "a1", name: "Administrateur", role: "Administrateur du site", address: "", job: "", paidDate: "", paidMode: "", competences: ["Membre du bureau", "Membre du CA", "Membre usager"] },
+        { id: "a2", name: "Céline Combre", role: "Présidente", address: "", job: "", paidDate: "", paidMode: "", competences: ["Membre du bureau", "Membre du CA", "Membre usager"] }
       ],
       events: [],
       treasury: [],
@@ -453,25 +394,13 @@
         const raw = localStorage.getItem(STORAGE_KEY);
         if (!raw) return JSON.parse(JSON.stringify(defaultState));
         const parsed = JSON.parse(raw);
-        const merged = Object.assign({}, JSON.parse(JSON.stringify(defaultState)), parsed);
-        merged.adherents = (merged.adherents || []).map(a => ({
-          profileKey: "famille",
-          password: generateTempPassword(),
-          mustChangePassword: true,
-          ...a
-        }));
-        return merged;
+        return Object.assign({}, JSON.parse(JSON.stringify(defaultState)), parsed);
       } catch (e) {
         return JSON.parse(JSON.stringify(defaultState));
       }
     }
 
     let state = loadState();
-    let loggedUserId = sessionStorage.getItem(SESSION_KEY) || "";
-    let previewMember = false;
-    let activeTab = "dashboard";
-    let loginError = "";
-    let pwdChangeError = "";
     let editingAdherentId = null;
     let editingWorkId = null;
     let resetArmed = false;
@@ -484,22 +413,14 @@
       }
     }
 
-    function getLoggedUser() {
-      if (!loggedUserId) return null;
-      return state.adherents.find(a => a.id === loggedUserId) || null;
-    }
-
     function effectiveProfile() {
-      const user = getLoggedUser();
-      if (!user) return "famille";
-      if (previewMember) return "famille";
-      return user.profileKey || "famille";
+      if (state.previewMember) return "famille";
+      return state.currentProfile || "presidente";
     }
 
     function isValidator() {
-      const user = getLoggedUser();
-      if (!user || previewMember) return false;
-      return user.profileKey === "presidente" || user.profileKey === "admin";
+      if (state.previewMember) return false;
+      return state.currentProfile === "presidente" || state.currentProfile === "admin";
     }
 
     function canAccessTab(tabId) {
@@ -521,11 +442,13 @@
       </svg>`;
     }
 
-    function logoMarkup() {
+    function renderLogo() {
+      const box = document.getElementById("headerLogo");
       if (state.customLogo) {
-        return `<img src="${state.customLogo}" alt="Logo Association Petit Escargot" onerror="this.parentElement.innerHTML=defaultSvgLogo()">`;
+        box.innerHTML = `<img src="${state.customLogo}" alt="Logo Association Petit Escargot" onerror="this.parentElement.innerHTML=defaultSvgLogo()">`;
+      } else {
+        box.innerHTML = defaultSvgLogo();
       }
-      return defaultSvgLogo();
     }
 
     function esc(str) {
@@ -542,119 +465,19 @@
       document.getElementById("docModal").classList.remove("open");
     }
 
-    function renderLoginScreen() {
-      return `<div class="auth-wrapper">
-        <div class="auth-header">
-          <div class="brand-logo">${logoMarkup()}</div>
-          <h1>Association Petit Escargot</h1>
-          <p>« C'est en prenant le temps, que l'on apprend à devenir grand »</p>
-        </div>
-        <h2 style="margin:0 0 14px;font-size:1.15rem;color:var(--primary-dark);text-align:center">🔐 Connexion sécurisée des adhérents</h2>
-        ${loginError ? `<div class="auth-error">${esc(loginError)}</div>` : ""}
-        <form onsubmit="handleLogin(event)">
-          <div class="field" style="margin-bottom:12px">
-            <label for="loginMemberSelect">Sélectionnez votre profil adhérent</label>
-            <select id="loginMemberSelect" required>
-              <option value="">-- Choisir votre nom --</option>
-              ${state.adherents.map(a => `<option value="${esc(a.id)}">${esc(a.name)}${a.role ? " (" + esc(a.role) + ")" : ""}</option>`).join("")}
-            </select>
-          </div>
-          <div class="field" style="margin-bottom:14px">
-            <label for="loginPasswordInput">Mot de passe (ou mot de passe temporaire)</label>
-            <input type="password" id="loginPasswordInput" placeholder="Saisissez votre mot de passe" required>
-          </div>
-          <button type="submit" style="width:100%">Se connecter</button>
-        </form>
-        <div class="auth-info">
-          <strong>Première connexion ou mot de passe oublié ?</strong><br>
-          Utilisez le mot de passe temporaire remis par l'association. En cas d'erreur ou d'oubli, <strong>Céline Combre (Présidente)</strong> ou l'<strong>Administrateur</strong> peuvent réinitialiser votre accès à tout moment.
-        </div>
-      </div>`;
-    }
-
-    function handleLogin(e) {
-      e.preventDefault();
-      const id = document.getElementById("loginMemberSelect").value;
-      const pwd = document.getElementById("loginPasswordInput").value.trim();
-      const user = state.adherents.find(a => a.id === id);
-      if (!user) {
-        loginError = "Veuillez sélectionner un profil adhérent valide.";
-        render();
-        return;
-      }
-      if (user.password !== pwd) {
-        loginError = "Mot de passe incorrect. Vérifiez votre saisie ou demandez une réinitialisation à la Présidente ou à l'Administrateur.";
-        render();
-        return;
-      }
-      loginError = "";
-      pwdChangeError = "";
-      loggedUserId = user.id;
-      previewMember = false;
-      activeTab = "dashboard";
-      sessionStorage.setItem(SESSION_KEY, user.id);
-      render();
-    }
-
-    function renderForcePasswordChange(user) {
-      return `<div class="auth-wrapper">
-        <div class="auth-header">
-          <div class="brand-logo">${logoMarkup()}</div>
-          <h1>Changement de mot de passe requis</h1>
-          <p>Bienvenue, <strong>${esc(user.name)}</strong></p>
-        </div>
-        <p style="font-size:0.92rem;color:var(--slate)">Pour sécuriser votre compte lors de cette première connexion (ou suite à une réinitialisation), veuillez choisir votre nouveau mot de passe personnel :</p>
-        ${pwdChangeError ? `<div class="auth-error">${esc(pwdChangeError)}</div>` : ""}
-        <form onsubmit="handleForcePasswordSave(event)">
-          <div class="field" style="margin-bottom:12px">
-            <label for="newPwd1">Nouveau mot de passe (6 caractères minimum)</label>
-            <input type="password" id="newPwd1" minlength="6" placeholder="Nouveau mot de passe" required>
-          </div>
-          <div class="field" style="margin-bottom:14px">
-            <label for="newPwd2">Confirmer le nouveau mot de passe</label>
-            <input type="password" id="newPwd2" minlength="6" placeholder="Confirmez le mot de passe" required>
-          </div>
-          <div class="controls">
-            <button type="submit" style="flex:1">Enregistrer et accéder au site</button>
-            <button type="button" class="secondary" onclick="logout()">Annuler</button>
-          </div>
-        </form>
-      </div>`;
-    }
-
-    function handleForcePasswordSave(e) {
-      e.preventDefault();
-      const user = getLoggedUser();
-      if (!user) return;
-      const p1 = document.getElementById("newPwd1").value.trim();
-      const p2 = document.getElementById("newPwd2").value.trim();
-      if (p1.length < 6) {
-        pwdChangeError = "Le mot de passe doit contenir au moins 6 caractères.";
-        render();
-        return;
-      }
-      if (p1 === user.password) {
-        pwdChangeError = "Veuillez choisir un mot de passe différent du mot de passe temporaire.";
-        render();
-        return;
-      }
-      if (p1 !== p2) {
-        pwdChangeError = "Les deux mots de passe ne correspondent pas.";
-        render();
-        return;
-      }
-      user.password = p1;
-      user.mustChangePassword = false;
-      pwdChangeError = "";
+    function changeProfile(val) {
+      state.currentProfile = val;
+      if (val !== "presidente" && val !== "admin") state.previewMember = false;
+      if (!canAccessTab(state.activeTab)) state.activeTab = "dashboard";
       saveState();
       render();
     }
 
-    function logout() {
-      loggedUserId = "";
-      previewMember = false;
-      activeTab = "dashboard";
-      sessionStorage.removeItem(SESSION_KEY);
+    function togglePreview() {
+      if (state.currentProfile !== "presidente" && state.currentProfile !== "admin") return;
+      state.previewMember = !state.previewMember;
+      if (!canAccessTab(state.activeTab)) state.activeTab = "dashboard";
+      saveState();
       render();
     }
 
@@ -663,8 +486,24 @@
         alert("Accès restreint : cet onglet nécessite la validation de Céline Combre (Présidente) ou de l'Administrateur.");
         return;
       }
-      activeTab = tabId;
+      state.activeTab = tabId;
+      saveState();
       render();
+    }
+
+    function renderNav() {
+      const nav = document.getElementById("mainNav");
+      let html = `<button type="button" class="${state.activeTab === "dashboard" ? "active" : ""}" onclick="goTab('dashboard')">🏠 Tableau de bord</button>`;
+      TABS.forEach(t => {
+        if (canAccessTab(t.id)) {
+          html += `<button type="button" class="${state.activeTab === t.id ? "active" : ""}" onclick="goTab('${t.id}')">${t.icon} ${esc(t.title.split("/")[0].trim())}</button>`;
+        }
+      });
+      if (isValidator()) {
+        html += `<button type="button" class="${state.activeTab === "matrice" ? "active" : ""}" onclick="goTab('matrice')">🔐 Matrice des droits</button>`;
+        html += `<button type="button" class="${state.activeTab === "parametres" ? "active" : ""}" onclick="goTab('parametres')">⚙️ Paramètres</button>`;
+      }
+      nav.innerHTML = html;
     }
 
     function renderDashboard() {
@@ -978,25 +817,14 @@ ${d.content}`], { type: "text/plain;charset=utf-8" });
     function renderAdherents() {
       const editing = editingAdherentId ? state.adherents.find(a => a.id === editingAdherentId) : null;
       const comps = editing ? editing.competences : ["Membre usager"];
-      const adminControl = isValidator();
       return `<div class="panel">
         <div class="panel-header">
-          <h2>🐌 Adhérents, Accès sécurisés & Compétences</h2>
+          <h2>🐌 Adhérents, Compétences & Cotisations</h2>
           <button type="button" class="secondary small" onclick="exportAdherentsCsv()">Exporter CSV</button>
         </div>
         <div class="form-grid">
           <div class="field"><label>Nom et prénom</label><input type="text" id="adhName" value="${esc(editing ? editing.name : "")}" placeholder="Nom Prénom"></div>
-          <div class="field"><label>Fonction / Rôle affiché</label><input type="text" id="adhRole" value="${esc(editing ? editing.role : "")}" placeholder="Ex. Parent, Trésorière..."></div>
-          <div class="field"><label>Niveau de droits</label>
-            <select id="adhProfileKey" ${!adminControl ? "disabled" : ""}>
-              <option value="famille" ${!editing || editing.profileKey === "famille" ? "selected" : ""}>Parent / Membre usager</option>
-              <option value="salarie" ${editing && editing.profileKey === "salarie" ? "selected" : ""}>Salarié</option>
-              <option value="secretaire" ${editing && editing.profileKey === "secretaire" ? "selected" : ""}>Secrétaire</option>
-              <option value="coordinateur" ${editing && editing.profileKey === "coordinateur" ? "selected" : ""}>Coordinateur</option>
-              <option value="presidente" ${editing && editing.profileKey === "presidente" ? "selected" : ""}>Présidente</option>
-              <option value="admin" ${editing && editing.profileKey === "admin" ? "selected" : ""}>Administrateur</option>
-            </select>
-          </div>
+          <div class="field"><label>Fonction / Rôle</label><input type="text" id="adhRole" value="${esc(editing ? editing.role : "")}" placeholder="Ex. Parent, Trésorière..."></div>
           <div class="field"><label>Adresse postale</label><input type="text" id="adhAddr" value="${esc(editing ? editing.address : "")}" placeholder="Adresse complète"></div>
           <div class="field"><label>Profession</label><input type="text" id="adhJob" value="${esc(editing ? editing.job : "")}" placeholder="Profession"></div>
           <div class="field"><label>Date de paiement cotisation</label><input type="date" id="adhPaidDate" value="${esc(editing ? editing.paidDate : "")}"></div>
@@ -1009,7 +837,6 @@ ${d.content}`], { type: "text/plain;charset=utf-8" });
               <option ${editing && editing.paidMode === "Carte bancaire" ? "selected" : ""}>Carte bancaire</option>
             </select>
           </div>
-          ${adminControl ? `<div class="field"><label>Mot de passe temporaire (laisser vide = auto)</label><input type="text" id="adhTempPwd" value="${esc(editing && editing.mustChangePassword ? editing.password : "")}" placeholder="Généré automatiquement"></div>` : ""}
         </div>
         <div class="field" style="margin-bottom:10px">
           <label>Compétences de base (choix multiple)</label>
@@ -1017,25 +844,20 @@ ${d.content}`], { type: "text/plain;charset=utf-8" });
             ${["Membre usager", "Membre du CA", "Membre du bureau"].map(c => `<label><input type="checkbox" class="adh-comp" value="${c}" ${comps.includes(c) ? "checked" : ""}> ${c}</label>`).join("")}
           </div>
         </div>
-        <button type="button" onclick="saveAdherent()">${editing ? "Mettre à jour l'adhérent" : "Ajouter l'adhérent (avec mot de passe temporaire)"}</button>
+        <button type="button" onclick="saveAdherent()">${editing ? "Mettre à jour l'adhérent" : "Ajouter l'adhérent"}</button>
         ${editing ? `<button type="button" class="secondary" onclick="cancelEditAdherent()">Annuler</button>` : ""}
 
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Nom & Droits</th><th>Accès & Mot de passe</th><th>Compétences</th><th>Cotisation</th><th>Actions</th></tr></thead>
+            <thead><tr><th>Nom & Rôle</th><th>Compétences</th><th>Coordonnées & Métier</th><th>Cotisation</th><th>Actions</th></tr></thead>
             <tbody>
               ${state.adherents.map(a => `<tr>
-                <td><strong>${esc(a.name)}</strong><br><small style="color:var(--muted)">${esc(a.role || "")} — ${esc(PROFILES[a.profileKey || "famille"].label)}</small></td>
-                <td>
-                  ${a.mustChangePassword
-                    ? `<span class="pill warn">Temporaire à changer</span>${adminControl ? `<br><span class="pwd-code" style="margin-top:4px;display:inline-block">${esc(a.password)}</span>` : ""}`
-                    : `<span class="pill ok">Mot de passe personnel actif</span>`}
-                </td>
+                <td><strong>${esc(a.name)}</strong><br><small style="color:var(--muted)">${esc(a.role || "")}</small></td>
                 <td>${(a.competences || []).map(c => `<span class="pill" style="margin:2px">${esc(c)}</span>`).join("")}</td>
+                <td>${esc(a.address || "—")}<br><small style="color:var(--muted)">${esc(a.job || "")}</small></td>
                 <td>${a.paidDate ? `${esc(a.paidDate)} (${esc(a.paidMode || "—")})` : "<span class='pill warn'>En attente</span>"}</td>
                 <td>
                   <button type="button" class="secondary small" onclick="editAdherent('${a.id}')">Modifier</button>
-                  ${adminControl ? `<button type="button" class="accent small" onclick="resetMemberPassword('${a.id}')" title="Générer un nouveau mot de passe temporaire">🔑 Réinit. MDP</button>` : ""}
                   ${(a.id !== "a1" && a.id !== "a2") ? `<button type="button" class="danger small" onclick="deleteItem('adherents','${a.id}')">Suppr.</button>` : ""}
                 </td>
               </tr>`).join("")}
@@ -1045,44 +867,14 @@ ${d.content}`], { type: "text/plain;charset=utf-8" });
       </div>`;
     }
 
-    function resetMemberPassword(id) {
-      if (!isValidator()) return;
-      const member = state.adherents.find(a => a.id === id);
-      if (!member) return;
-      const newTemp = generateTempPassword();
-      member.password = newTemp;
-      member.mustChangePassword = true;
-      saveState();
-      render();
-      openModal("Nouveau mot de passe temporaire généré", `
-        <p>Un nouveau mot de passe temporaire a été attribué à <strong>${esc(member.name)}</strong> :</p>
-        <p style="font-size:1.25rem;text-align:center;margin:16px 0"><span class="pwd-code">${esc(newTemp)}</span></p>
-        <p style="color:var(--muted);font-size:0.9rem">Transmettez ce code à l'adhérent. Il lui sera automatiquement demandé de définir son propre mot de passe dès sa prochaine connexion.</p>
-      `);
-    }
-
     function saveAdherent() {
       const name = document.getElementById("adhName").value.trim();
       if (!name) return alert("Veuillez saisir le nom de l'adhérent.");
       const competences = Array.from(document.querySelectorAll(".adh-comp:checked")).map(el => el.value);
-      const existing = editingAdherentId ? state.adherents.find(a => a.id === editingAdherentId) : null;
-      const adminControl = isValidator();
-      const customTemp = adminControl && document.getElementById("adhTempPwd") ? document.getElementById("adhTempPwd").value.trim() : "";
-
-      let password = existing ? existing.password : (customTemp || generateTempPassword());
-      let mustChangePassword = existing ? existing.mustChangePassword : true;
-      if (customTemp && (!existing || customTemp !== existing.password)) {
-        password = customTemp;
-        mustChangePassword = true;
-      }
-
       const item = {
         id: editingAdherentId || ("a_" + Date.now()),
         name,
         role: document.getElementById("adhRole").value.trim(),
-        profileKey: adminControl ? document.getElementById("adhProfileKey").value : (existing ? existing.profileKey : "famille"),
-        password,
-        mustChangePassword,
         address: document.getElementById("adhAddr").value.trim(),
         job: document.getElementById("adhJob").value.trim(),
         paidDate: document.getElementById("adhPaidDate").value,
@@ -1094,11 +886,6 @@ ${d.content}`], { type: "text/plain;charset=utf-8" });
         editingAdherentId = null;
       } else {
         state.adherents.push(item);
-        openModal("Adhérent créé — Mot de passe temporaire", `
-          <p>Le compte de <strong>${esc(item.name)}</strong> a été créé avec le mot de passe temporaire suivant :</p>
-          <p style="font-size:1.25rem;text-align:center;margin:16px 0"><span class="pwd-code">${esc(item.password)}</span></p>
-          <p style="color:var(--muted);font-size:0.9rem">L'adhérent devra obligatoirement modifier ce mot de passe lors de sa première connexion.</p>
-        `);
       }
       saveState();
       render();
@@ -1108,18 +895,8 @@ ${d.content}`], { type: "text/plain;charset=utf-8" });
     function cancelEditAdherent() { editingAdherentId = null; render(); }
 
     function exportAdherentsCsv() {
-      const rows = [["Nom", "Rôle", "Droits", "Statut MDP", "Compétences", "Adresse", "Profession", "Date cotisation", "Mode paiement"]];
-      state.adherents.forEach(a => rows.push([
-        a.name,
-        a.role,
-        PROFILES[a.profileKey || "famille"].label,
-        a.mustChangePassword ? "Temporaire à changer" : "Personnel actif",
-        (a.competences || []).join(" / "),
-        a.address,
-        a.job,
-        a.paidDate,
-        a.paidMode
-      ]));
+      const rows = [["Nom", "Rôle", "Compétences", "Adresse", "Profession", "Date cotisation", "Mode paiement"]];
+      state.adherents.forEach(a => rows.push([a.name, a.role, (a.competences || []).join(" / "), a.address, a.job, a.paidDate, a.paidMode]));
       downloadCsv("adherents_petit_escargot.csv", rows);
     }
 
@@ -1412,25 +1189,8 @@ ${d.content}`], { type: "text/plain;charset=utf-8" });
     function renderParametres() {
       return `<div class="panel">
         <div class="panel-header">
-          <h2>⚙️ Paramètres & Contrôle des accès</h2>
+          <h2>⚙️ Paramètres & Sauvegarde</h2>
           <span class="pill ok">Réservé Présidente & Administrateur</span>
-        </div>
-
-        <h3>🔑 Contrôle des mots de passe adhérents</h3>
-        <p style="color:var(--muted)">En cas d'erreur ou d'oubli de mot de passe d'un adhérent, générez un nouveau mot de passe temporaire ci-dessous. L'adhérent devra le remplacer dès sa prochaine connexion.</p>
-        <div class="table-wrap" style="margin-bottom:18px">
-          <table>
-            <thead><tr><th>Adhérent</th><th>Profil</th><th>État du mot de passe</th><th>Code temporaire actif</th><th>Action</th></tr></thead>
-            <tbody>
-              ${state.adherents.map(a => `<tr>
-                <td><strong>${esc(a.name)}</strong></td>
-                <td>${esc(PROFILES[a.profileKey || "famille"].label)}</td>
-                <td><span class="pill ${a.mustChangePassword ? "warn" : "ok"}">${a.mustChangePassword ? "À changer à la connexion" : "Mot de passe personnel"}</span></td>
-                <td>${a.mustChangePassword ? `<span class="pwd-code">${esc(a.password)}</span>` : "<em>Défini par l'adhérent</em>"}</td>
-                <td><button type="button" class="accent small" onclick="resetMemberPassword('${a.id}')">Réinitialiser le mot de passe</button></td>
-              </tr>`).join("")}
-            </tbody>
-          </table>
         </div>
 
         <h3>Logo de l'association</h3>
@@ -1440,7 +1200,7 @@ ${d.content}`], { type: "text/plain;charset=utf-8" });
         </div>
 
         <h3>Sauvegarde et transfert des données (JSON)</h3>
-        <p style="color:var(--muted)">Exportez vos données (y compris les profils et mots de passe) pour les sauvegarder ou les transférer vers un autre appareil.</p>
+        <p style="color:var(--muted)">Exportez vos données pour les sauvegarder ou les transférer vers un autre appareil.</p>
         <div class="controls" style="margin-bottom:16px">
           <button type="button" onclick="exportJson()">⬇️ Exporter sauvegarde JSON</button>
           <label class="button secondary" style="padding:8px 14px;border-radius:9px;border:1px solid var(--border);background:var(--surface-alt);cursor:pointer;font-weight:600">
@@ -1495,7 +1255,7 @@ ${d.content}`], { type: "text/plain;charset=utf-8" });
       resetArmed = false;
       state = JSON.parse(JSON.stringify(defaultState));
       saveState();
-      logout();
+      render();
     }
 
     function deleteItem(collection, id) {
@@ -1526,82 +1286,34 @@ ${d.content}`], { type: "text/plain;charset=utf-8" });
       });
     }
 
-    function togglePreview() {
-      previewMember = !previewMember;
-      render();
-    }
-
     function render() {
-      const root = document.getElementById("rootApp");
-      const user = getLoggedUser();
-
-      if (!user) {
-        root.innerHTML = renderLoginScreen();
-        return;
+      renderLogo();
+      const sel = document.getElementById("profileSelect");
+      if (sel) sel.value = state.currentProfile;
+      const prevBtn = document.getElementById("previewToggleBtn");
+      if (prevBtn) {
+        const canPrev = state.currentProfile === "presidente" || state.currentProfile === "admin";
+        prevBtn.style.display = canPrev ? "" : "none";
+        prevBtn.textContent = state.previewMember ? "Aperçu adhérent : ON" : "Aperçu adhérent : OFF";
       }
+      renderNav();
 
-      if (user.mustChangePassword) {
-        root.innerHTML = renderForcePasswordChange(user);
-        return;
+      const main = document.getElementById("mainContent");
+      if (!canAccessTab(state.activeTab)) state.activeTab = "dashboard";
+
+      switch (state.activeTab) {
+        case "rh": main.innerHTML = renderRH(); bindDragDrop(); break;
+        case "reunions": main.innerHTML = renderReunions(); break;
+        case "familles": main.innerHTML = renderFamilles(); break;
+        case "adherents": main.innerHTML = renderAdherents(); break;
+        case "evenements": main.innerHTML = renderEvenements(); break;
+        case "tresorerie": main.innerHTML = renderTresorerie(); break;
+        case "courses": main.innerHTML = renderCourses(); break;
+        case "travaux": main.innerHTML = renderTravaux(); break;
+        case "matrice": main.innerHTML = renderMatrice(); break;
+        case "parametres": main.innerHTML = renderParametres(); break;
+        default: main.innerHTML = renderDashboard();
       }
-
-      if (!canAccessTab(activeTab)) activeTab = "dashboard";
-
-      let navHtml = `<button type="button" class="${activeTab === "dashboard" ? "active" : ""}" onclick="goTab('dashboard')">🏠 Tableau de bord</button>`;
-      TABS.forEach(t => {
-        if (canAccessTab(t.id)) {
-          navHtml += `<button type="button" class="${activeTab === t.id ? "active" : ""}" onclick="goTab('${t.id}')">${t.icon} ${esc(t.title.split("/")[0].trim())}</button>`;
-        }
-      });
-      if (isValidator()) {
-        navHtml += `<button type="button" class="${activeTab === "matrice" ? "active" : ""}" onclick="goTab('matrice')">🔐 Matrice des droits</button>`;
-        navHtml += `<button type="button" class="${activeTab === "parametres" ? "active" : ""}" onclick="goTab('parametres')">⚙️ Paramètres</button>`;
-      }
-
-      let viewHtml = "";
-      switch (activeTab) {
-        case "rh": viewHtml = renderRH(); break;
-        case "reunions": viewHtml = renderReunions(); break;
-        case "familles": viewHtml = renderFamilles(); break;
-        case "adherents": viewHtml = renderAdherents(); break;
-        case "evenements": viewHtml = renderEvenements(); break;
-        case "tresorerie": viewHtml = renderTresorerie(); break;
-        case "courses": viewHtml = renderCourses(); break;
-        case "travaux": viewHtml = renderTravaux(); break;
-        case "matrice": viewHtml = renderMatrice(); break;
-        case "parametres": viewHtml = renderParametres(); break;
-        default: viewHtml = renderDashboard();
-      }
-
-      const roleLabel = previewMember
-        ? "Aperçu : Parent / Membre usager"
-        : `${user.name} (${PROFILES[user.profileKey || "famille"].label})`;
-
-      root.innerHTML = `<div class="container">
-        <header class="topbar">
-          <div class="header-row">
-            <div class="brand">
-              <div class="brand-logo">${logoMarkup()}</div>
-              <div>
-                <h1>Association Petit Escargot</h1>
-                <p class="motto">« C'est en prenant le temps, que l'on apprend à devenir grand »</p>
-              </div>
-            </div>
-            <div class="controls no-print">
-              <span class="pill ${previewMember ? "warn" : ""}">${esc(roleLabel)}</span>
-              ${(user.profileKey === "presidente" || user.profileKey === "admin")
-                ? `<button type="button" class="secondary small" onclick="togglePreview()">${previewMember ? "Aperçu adhérent : ON" : "Aperçu adhérent : OFF"}</button>`
-                : ""}
-              <button type="button" class="secondary small" onclick="render()" title="Actualiser">↻</button>
-              <button type="button" class="danger small" onclick="logout()">Déconnexion</button>
-            </div>
-          </div>
-        </header>
-        <nav class="main-nav no-print">${navHtml}</nav>
-        <main>${viewHtml}</main>
-      </div>`;
-
-      if (activeTab === "rh") bindDragDrop();
     }
 
     render();
