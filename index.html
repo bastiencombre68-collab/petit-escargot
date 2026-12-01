@@ -620,10 +620,7 @@
         a.href = d.fileData;
         a.download = d.fileName || (d.title + ".bin");
       } else {
-        const blob = new Blob([`${d.category}
-${d.title}
-
-${d.note}`], { type: "text/plain;charset=utf-8" });
+        const blob = new Blob([d.category + "\n" + d.title + "\n\n" + d.note], { type: "text/plain;charset=utf-8" });
         a.href = URL.createObjectURL(blob);
         a.download = d.title.toLowerCase().replace(/[^a-z0-9]+/g, "_") + ".txt";
       }
@@ -692,10 +689,7 @@ ${d.note}`], { type: "text/plain;charset=utf-8" });
     function downloadMeeting(id) {
       const m = state.meetings.find(x => x.id === id);
       if (!m) return;
-      const blob = new Blob([`${m.type} (${m.date || "Date à définir"})
-${m.title}
-
-${m.summary}`], { type: "text/plain;charset=utf-8" });
+      const blob = new Blob([m.type + " (" + (m.date || "Date à définir") + ")\n" + m.title + "\n\n" + m.summary], { type: "text/plain;charset=utf-8" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
       a.download = "compte_rendu_" + (m.date || "reunion") + ".txt";
@@ -804,10 +798,7 @@ ${m.summary}`], { type: "text/plain;charset=utf-8" });
     function downloadFamilyDoc(id) {
       const d = state.familyDocs.find(x => x.id === id);
       if (!d) return;
-      const blob = new Blob([`${d.group}
-${d.title}
-
-${d.content}`], { type: "text/plain;charset=utf-8" });
+      const blob = new Blob([d.group + "\n" + d.title + "\n\n" + d.content], { type: "text/plain;charset=utf-8" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
       a.download = d.title.toLowerCase().replace(/[^a-z0-9]+/g, "_") + ".txt";
@@ -1265,9 +1256,8 @@ ${d.content}`], { type: "text/plain;charset=utf-8" });
     }
 
     function downloadCsv(filename, rows) {
-      const csv = rows.map(r => r.map(v => `"${String(v || "").replace(/"/g, '""')}"`).join(";")).join("
-");
-      const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8;" });
+      const csv = rows.map(r => r.map(v => `"${String(v || "").replace(/"/g, '""')}"`).join(";")).join("\n");
+      const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
       a.download = filename;
