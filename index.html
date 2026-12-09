@@ -798,9 +798,10 @@ const STORAGE_KEY = "petit_escargot_app_v1";
       let html = `<button type="button" role="menuitem" class="burger-item ${state.activeTab === "dashboard" ? "active" : ""}" onclick="goTab('dashboard')">🏠 Tableau de bord</button>`;
       html += `<div class="burger-sep"></div>`;
       TABS.forEach(t => {
-        if (canAccessTab(t.id)) {
-          html += `<button type="button" role="menuitem" class="burger-item ${state.activeTab === t.id ? "active" : ""}" onclick="goTab('${t.id}')">${t.icon} ${esc(t.title)}</button>`;
-        }
+        const ok = canAccessTab(t.id);
+        const activeCls = state.activeTab === t.id ? "active" : "";
+        const lockedCls = ok ? "" : "locked-card";
+        html += `<button type="button" role="menuitem" class="burger-item ${activeCls} ${lockedCls}" onclick="goTab('${t.id}')">${t.icon} ${esc(t.title)}${ok ? "" : " 🔒"}</button>`;
       });
       if (isValidator()) {
         html += `<div class="burger-sep"></div>`;
