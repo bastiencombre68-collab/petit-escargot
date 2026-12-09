@@ -41,6 +41,7 @@
       padding: 16px 20px;
       border-bottom: 4px solid var(--accent);
       margin-bottom: 18px;
+      position: relative;
     }
     .header-row {
       display: flex;
@@ -55,10 +56,10 @@
       gap: 14px;
     }
     .brand-logo {
-      width: 56px;
-      height: 56px;
+      width: 58px;
+      height: 58px;
       border-radius: 12px;
-      background: var(--surface-alt);
+      background: #ffffff;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -66,7 +67,7 @@
       border: 1px solid var(--border);
       flex-shrink: 0;
     }
-    .brand-logo img { width: 100%; height: 100%; object-fit: cover; }
+    .brand-logo img, .brand-logo svg { width: 100%; height: 100%; object-fit: contain; }
     .brand h1 {
       margin: 0;
       font-size: 1.35rem;
@@ -114,6 +115,87 @@
     button.accent { background: var(--accent); color: #fff; }
     button.danger { background: var(--danger); color: #fff; }
     button.small { padding: 5px 10px; font-size: 0.85rem; }
+
+    /* Bouton burger à 3 petits traits à côté du Profil */
+    .burger-wrap {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+    }
+    .burger-btn {
+      width: 36px;
+      height: 36px;
+      padding: 0;
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      border-radius: 9px;
+      background: var(--surface-alt);
+      color: var(--primary-dark);
+      border: 1px solid var(--border);
+    }
+    .burger-btn:hover {
+      background: #e1e8e4;
+    }
+    .burger-btn span {
+      display: block;
+      width: 16px;
+      height: 2px;
+      border-radius: 2px;
+      background: currentColor;
+    }
+    .burger-menu {
+      display: none;
+      position: fixed;
+      top: 64px;
+      right: 16px;
+      left: auto;
+      width: min(290px, calc(100vw - 32px));
+      max-height: calc(100vh - 80px);
+      overflow-y: auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: 0 10px 28px rgba(25, 33, 36, 0.16);
+      padding: 6px;
+      z-index: 95;
+    }
+    .burger-menu.open {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .burger-item {
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      color: var(--slate);
+      border: none;
+      border-radius: 8px;
+      padding: 9px 12px;
+      font-size: 0.9rem;
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .burger-item:hover {
+      background: var(--surface-alt);
+      color: var(--primary-dark);
+    }
+    .burger-item.active {
+      background: var(--primary);
+      color: #fff;
+      font-weight: 600;
+    }
+    .burger-sep {
+      height: 1px;
+      background: var(--border);
+      margin: 4px 6px;
+    }
+
     .pill {
       display: inline-flex;
       align-items: center;
@@ -128,23 +210,6 @@
     .pill.warn { background: #fdf3e3; color: #8c5a14; }
     .pill.locked { background: #fbeaea; color: #8f2d2d; }
     .pill.ok { background: #e6f4ec; color: #225e3f; }
-    nav.main-nav {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-bottom: 18px;
-    }
-    nav.main-nav button {
-      background: var(--surface);
-      color: var(--slate);
-      border: 1px solid var(--border);
-      font-size: 0.9rem;
-    }
-    nav.main-nav button.active {
-      background: var(--primary);
-      color: #fff;
-      border-color: var(--primary);
-    }
     .dashboard-stack {
       display: flex;
       flex-direction: column;
@@ -275,11 +340,12 @@
       box-shadow: 0 12px 32px rgba(0,0,0,0.2);
     }
     @media print {
-      header.topbar, nav.main-nav, .no-print { display: none !important; }
+      header.topbar, .no-print { display: none !important; }
       body { background: #fff; }
       .panel { box-shadow: none; padding: 0; }
     }
   </style>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
   <div class="container">
@@ -297,18 +363,28 @@
           <select id="profileSelect" onchange="changeProfile(this.value)">
             <option value="presidente">Présidente (Céline Combre)</option>
             <option value="admin">Administrateur</option>
+            <option value="bureau">Membre du bureau</option>
+            <option value="ca">Membre du CA</option>
             <option value="coordinateur">Coordinateur</option>
             <option value="secretaire">Secrétaire</option>
             <option value="salarie">Salarié</option>
             <option value="famille">Parent / Membre usager</option>
           </select>
+          <div class="burger-wrap">
+            <button type="button" class="burger-btn" id="burgerBtn" aria-label="Menu des rubriques" aria-expanded="false" onclick="toggleBurgerMenu(event)">
+              <span></span>
+              <span></span>
+              <span></span>
+            </button>
+            <div class="burger-menu" id="burgerMenu" role="menu"></div>
+          </div>
           <button type="button" class="secondary small" id="previewToggleBtn" onclick="togglePreview()">Aperçu adhérent : OFF</button>
-          <button type="button" class="secondary small" onclick="render()" title="Actualiser">↻</button>
+          <span id="supaBadge" class="pill" style="cursor:pointer" onclick="manualSupabasePull()" title="État de la synchronisation Supabase (cliquer pour synchroniser)">☁️ Local</span>
+          <button type="button" class="secondary small" onclick="manualSupabasePull()" title="Synchroniser / Actualiser">↻</button>
         </div>
       </div>
     </header>
 
-    <nav class="main-nav no-print" id="mainNav"></nav>
     <main id="mainContent"></main>
   </div>
 
@@ -324,10 +400,154 @@
 
   <script>
     const STORAGE_KEY = "petit_escargot_app_v1";
+    const SUPA_CFG_KEY = "petit_escargot_supabase_cfg_v1";
+
+    function loadSupaConfig() {
+      try {
+        const raw = localStorage.getItem(SUPA_CFG_KEY);
+        if (!raw) return { url: "", key: "", recordId: "petit_escargot_main", autoSync: true };
+        return Object.assign({ url: "", key: "", recordId: "petit_escargot_main", autoSync: true }, JSON.parse(raw));
+      } catch (e) {
+        return { url: "", key: "", recordId: "petit_escargot_main", autoSync: true };
+      }
+    }
+
+    let supaConfig = loadSupaConfig();
+    let supaClient = null;
+    let supaStatus = { state: "local", text: "☁️ Mode local" };
+    let supaSyncTimer = null;
+
+    function initSupabaseClient() {
+      supaClient = null;
+      if (!supaConfig.url || !supaConfig.key) {
+        setSupaStatus("local", "☁️ Mode local");
+        return null;
+      }
+      if (!window.supabase || typeof window.supabase.createClient !== "function") {
+        setSupaStatus("warn", "⚠️ SDK Supabase hors ligne");
+        return null;
+      }
+      try {
+        supaClient = window.supabase.createClient(supaConfig.url.trim(), supaConfig.key.trim());
+        setSupaStatus("ok", "☁️ Supabase prêt");
+        return supaClient;
+      } catch (e) {
+        setSupaStatus("err", "⚠️ Config Supabase invalide");
+        return null;
+      }
+    }
+
+    function setSupaStatus(mode, text) {
+      supaStatus = { state: mode, text };
+      const badge = document.getElementById("supaBadge");
+      if (!badge) return;
+      badge.textContent = text;
+      badge.className = "pill" + (mode === "ok" ? " ok" : mode === "warn" ? " warn" : mode === "err" ? " locked" : "");
+    }
+
+    function buildSyncPayload() {
+      const copy = JSON.parse(JSON.stringify(state));
+      // Keep local session view flags local to the current browser
+      delete copy.currentProfile;
+      delete copy.previewMember;
+      delete copy.activeTab;
+      return copy;
+    }
+
+    async function pushStateToSupabase() {
+      if (!supaClient) initSupabaseClient();
+      if (!supaClient) return false;
+      setSupaStatus("warn", "⏳ Envoi Supabase...");
+      try {
+        const eff = effectiveProfile();
+        const author = PROFILES[eff] ? PROFILES[eff].label : eff;
+        const payload = buildSyncPayload();
+        const { error } = await supaClient
+          .from("association_state")
+          .upsert({
+            id: supaConfig.recordId || "petit_escargot_main",
+            data: payload,
+            updated_at: new Date().toISOString(),
+            updated_by: author
+          }, { onConflict: "id" });
+        if (error) {
+          console.error("Supabase push error:", error);
+          setSupaStatus("err", "⚠️ Erreur Supabase");
+          return false;
+        }
+        setSupaStatus("ok", "☁️ Synchronisé (" + new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) + ")");
+        return true;
+      } catch (err) {
+        console.error("Supabase push exception:", err);
+        setSupaStatus("err", "⚠️ Hors ligne");
+        return false;
+      }
+    }
+
+    async function pullStateFromSupabase(silent) {
+      if (!supaClient) initSupabaseClient();
+      if (!supaClient) {
+        if (!silent) alert("Configurez d'abord l'URL et la clé Publishable Supabase dans Paramètres.");
+        return false;
+      }
+      setSupaStatus("warn", "⏳ Chargement...");
+      try {
+        const { data, error } = await supaClient
+          .from("association_state")
+          .select("data, updated_at, updated_by")
+          .eq("id", supaConfig.recordId || "petit_escargot_main")
+          .maybeSingle();
+        if (error) {
+          console.error("Supabase pull error:", error);
+          setSupaStatus("err", "⚠️ Erreur lecture");
+          if (!silent) alert("Erreur Supabase : " + error.message);
+          return false;
+        }
+        if (data && data.data && Object.keys(data.data).length > 0) {
+          const keepProfile = state.currentProfile;
+          const keepPreview = state.previewMember;
+          const keepTab = state.activeTab;
+          state = Object.assign({}, JSON.parse(JSON.stringify(defaultState)), data.data, {
+            currentProfile: keepProfile,
+            previewMember: keepPreview,
+            activeTab: keepTab
+          });
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+          render();
+          setSupaStatus("ok", "☁️ À jour (" + new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) + ")");
+        } else {
+          setSupaStatus("ok", "☁️ Connecté (base vide)");
+        }
+        return true;
+      } catch (err) {
+        console.error("Supabase pull exception:", err);
+        setSupaStatus("err", "⚠️ Hors ligne");
+        if (!silent) alert("Impossible de joindre Supabase.");
+        return false;
+      }
+    }
+
+    async function manualSupabasePull() {
+      if (!supaConfig.url || !supaConfig.key) {
+        render();
+        return;
+      }
+      await pullStateFromSupabase(false);
+    }
+
+    function scheduleSupabaseSync() {
+      if (!supaConfig.url || !supaConfig.key || supaConfig.autoSync === false) return;
+      clearTimeout(supaSyncTimer);
+      supaSyncTimer = setTimeout(() => {
+        pushStateToSupabase();
+      }, 900);
+    }
 
     const PROFILES = {
       presidente: { label: "Présidente (Céline Combre)", isAdminOrPres: true },
       admin: { label: "Administrateur", isAdminOrPres: true },
+      bureau: { label: "Membre du bureau", isAdminOrPres: false },
+      ca: { label: "Membre du CA", isAdminOrPres: false },
       coordinateur: { label: "Coordinateur", isAdminOrPres: false },
       secretaire: { label: "Secrétaire", isAdminOrPres: false },
       salarie: { label: "Salarié", isAdminOrPres: false },
@@ -335,6 +555,7 @@
     };
 
     const TABS = [
+      { id: "dernieres_infos", icon: "📣", title: "Dernières infos", desc: "Infos de dernière minute par la Présidente, le Bureau et le CA, avec durée d'affichage définie à la rédaction.", accent: true },
       { id: "rh", icon: "📋", title: "Ressources Humaines / Vie du salarié", desc: "Règlement intérieur, mutuelle, fiches de poste et grilles de compétences.", accent: false },
       { id: "reunions", icon: "🗓️", title: "Vie de l'association / Réunions", desc: "Calendrier des prochaines réunions et comptes rendus d'AG.", accent: true },
       { id: "familles", icon: "👨‍👩‍👧", title: "Espace Familles / Membres usagers", desc: "Alertes prioritaires, projets pédagogiques et documents à signer.", accent: false },
@@ -346,7 +567,8 @@
     ];
 
     const DEFAULT_PERMISSIONS = {
-      rh: { presidente: true, admin: true, coordinateur: true, secretaire: false, salarie: true, famille: false },
+      dernieres_infos: { presidente: true, admin: true, bureau: true, ca: true, coordinateur: true, secretaire: true, salarie: true, famille: true },
+      rh: { presidente: true, admin: true, bureau: true, ca: true, coordinateur: true, secretaire: false, salarie: true, famille: false },
       reunions: { presidente: true, admin: true, coordinateur: true, secretaire: true, salarie: true, famille: true },
       familles: { presidente: true, admin: true, coordinateur: true, secretaire: true, salarie: false, famille: true },
       adherents: { presidente: true, admin: true, coordinateur: true, secretaire: true, salarie: false, famille: false },
@@ -386,7 +608,27 @@
       treasury: [],
       shoppingDate: "",
       shoppingItems: [],
-      works: []
+      works: [],
+      lastMinuteInfos: [
+        {
+          id: "info_init_1",
+          title: "Bienvenue dans Dernières infos",
+          author: "Céline Combre (Présidente)",
+          authorRole: "presidente",
+          createdAt: new Date().toISOString(),
+          commentDurationMinutes: 1440,
+          comments: [
+            {
+              id: "c_init_1",
+              author: "Céline Combre (Présidente)",
+              text: "Les commentaires publiés sur cette info restent visibles selon la durée choisie lors de leur rédaction.",
+              createdAt: new Date().toISOString(),
+              displayDurationMinutes: 1440
+            }
+          ]
+        }
+      ],
+      expiredCommentMode: "badge"
     };
 
     function loadState() {
@@ -404,6 +646,7 @@
     let editingAdherentId = null;
     let editingWorkId = null;
     let resetArmed = false;
+    let burgerOpen = false;
 
     function saveState() {
       try {
@@ -411,6 +654,7 @@
       } catch (e) {
         alert("Espace de stockage local saturé : enregistrez une sauvegarde JSON ou utilisez un fichier plus léger.");
       }
+      scheduleSupabaseSync();
     }
 
     function effectiveProfile() {
@@ -432,13 +676,37 @@
     }
 
     function defaultSvgLogo() {
-      return `<svg viewBox="0 0 64 64" width="44" height="44" aria-hidden="true">
-        <circle cx="32" cy="32" r="30" fill="#e6efe9"/>
-        <path d="M14 44 C18 39, 44 39, 50 43 C52 44, 51 47, 46 47 L16 47 C12 47, 12 45, 14 44 Z" fill="#3b6e5c"/>
-        <circle cx="30" cy="31" r="12" fill="#b88a3b"/>
-        <path d="M30 31 m-6 0 a6 6 0 1 0 12 0 a6 6 0 1 0 -12 0" fill="none" stroke="#fff" stroke-width="2.4"/>
-        <line x1="47" y1="40" x2="50" y2="33" stroke="#3b6e5c" stroke-width="2" stroke-linecap="round"/>
-        <line x1="44" y1="40" x2="46" y2="33" stroke="#3b6e5c" stroke-width="2" stroke-linecap="round"/>
+      return `<svg viewBox="0 0 120 120" width="56" height="56" aria-hidden="true">
+        <circle cx="60" cy="60" r="44" fill="none" stroke="#c7a354" stroke-width="2.2"/>
+        <circle cx="60" cy="60" r="41" fill="none" stroke="#dcc07a" stroke-width="0.9"/>
+        <g fill="#7fa89b" opacity="0.9">
+          <ellipse cx="32" cy="34" rx="7" ry="4" transform="rotate(-35 32 34)"/>
+          <ellipse cx="24" cy="27" rx="6.5" ry="3.8" transform="rotate(-55 24 27)"/>
+          <ellipse cx="38" cy="25" rx="6.5" ry="3.8" transform="rotate(-15 38 25)"/>
+          <ellipse cx="26" cy="42" rx="6.5" ry="3.8" transform="rotate(-65 26 42)"/>
+          <path d="M40 44 Q28 34 20 20" fill="none" stroke="#6f9689" stroke-width="1.5"/>
+        </g>
+        <g fill="#7fa89b" opacity="0.9">
+          <ellipse cx="88" cy="86" rx="7" ry="4" transform="rotate(-35 88 86)"/>
+          <ellipse cx="96" cy="93" rx="6.5" ry="3.8" transform="rotate(-55 96 93)"/>
+          <ellipse cx="82" cy="95" rx="6.5" ry="3.8" transform="rotate(-15 82 95)"/>
+          <ellipse cx="94" cy="78" rx="6.5" ry="3.8" transform="rotate(-65 94 78)"/>
+          <path d="M80 76 Q92 86 100 100" fill="none" stroke="#6f9689" stroke-width="1.5"/>
+        </g>
+        <path d="M27 72 Q42 75 56 71 Q74 68 88 73 Q95 75 99 72" fill="none" stroke="#4f5659" stroke-width="3.2" stroke-linecap="round"/>
+        <path d="M77 71 C77 56, 56 50, 49 60 C44 67, 50 74, 58 72 C65 70, 66 61, 60 58" fill="none" stroke="#4f5659" stroke-width="3.2" stroke-linecap="round"/>
+        <path d="M84 71 Q86 56 93 57 Q98 58 96 66 Q94 71 88 71" fill="none" stroke="#4f5659" stroke-width="3" stroke-linecap="round"/>
+        <path d="M90 57 Q89 49 86 47" fill="none" stroke="#4f5659" stroke-width="2" stroke-linecap="round"/>
+        <path d="M93 57 Q94 49 97 47" fill="none" stroke="#4f5659" stroke-width="2" stroke-linecap="round"/>
+        <circle cx="92.5" cy="61.5" r="1.4" fill="#4f5659"/>
+        <path d="M91.5 65.5 Q94 67 96 65" fill="none" stroke="#4f5659" stroke-width="1.6" stroke-linecap="round"/>
+        <circle cx="58" cy="64" r="4.5" fill="#181b1c"/>
+        <circle cx="35" cy="68" r="2.6" fill="#78b833"/>
+        <circle cx="43" cy="66" r="2.6" fill="#f2c318"/>
+        <circle cx="50" cy="64" r="2.6" fill="#6d4cc9"/>
+        <circle cx="48" cy="54" r="2.6" fill="#78b833"/>
+        <circle cx="53" cy="47" r="2.6" fill="#f2c318"/>
+        <circle cx="61" cy="43" r="2.6" fill="#6d4cc9"/>
       </svg>`;
     }
 
@@ -465,6 +733,49 @@
       document.getElementById("docModal").classList.remove("open");
     }
 
+    function positionBurgerMenu() {
+      const menu = document.getElementById("burgerMenu");
+      const btn = document.getElementById("burgerBtn");
+      if (!menu || !btn) return;
+      const rect = btn.getBoundingClientRect();
+      const pad = 12;
+      const maxW = Math.min(290, window.innerWidth - pad * 2);
+      menu.style.width = maxW + "px";
+      const topPos = Math.min(window.innerHeight - 120, Math.max(12, rect.bottom + 8));
+      menu.style.top = topPos + "px";
+      const rightOffset = Math.max(pad, window.innerWidth - rect.right);
+      const clampedRight = Math.min(window.innerWidth - maxW - pad, rightOffset);
+      menu.style.right = Math.max(pad, clampedRight) + "px";
+      menu.style.left = "auto";
+      menu.style.maxHeight = Math.max(180, window.innerHeight - topPos - pad) + "px";
+    }
+
+    function toggleBurgerMenu(event) {
+      if (event) event.stopPropagation();
+      burgerOpen = !burgerOpen;
+      const menu = document.getElementById("burgerMenu");
+      const btn = document.getElementById("burgerBtn");
+      if (burgerOpen) positionBurgerMenu();
+      if (menu) menu.classList.toggle("open", burgerOpen);
+      if (btn) btn.setAttribute("aria-expanded", burgerOpen ? "true" : "false");
+    }
+
+    window.addEventListener("resize", function() {
+      if (burgerOpen) positionBurgerMenu();
+    });
+
+    document.addEventListener("click", function(e) {
+      if (!burgerOpen) return;
+      const wrap = document.querySelector(".burger-wrap");
+      if (wrap && !wrap.contains(e.target)) {
+        burgerOpen = false;
+        const menu = document.getElementById("burgerMenu");
+        const btn = document.getElementById("burgerBtn");
+        if (menu) menu.classList.remove("open");
+        if (btn) btn.setAttribute("aria-expanded", "false");
+      }
+    });
+
     function changeProfile(val) {
       state.currentProfile = val;
       if (val !== "presidente" && val !== "admin") state.previewMember = false;
@@ -482,6 +793,7 @@
     }
 
     function goTab(tabId) {
+      burgerOpen = false;
       if (!canAccessTab(tabId)) {
         alert("Accès restreint : cet onglet nécessite la validation de Céline Combre (Présidente) ou de l'Administrateur.");
         return;
@@ -491,19 +803,24 @@
       render();
     }
 
-    function renderNav() {
-      const nav = document.getElementById("mainNav");
-      let html = `<button type="button" class="${state.activeTab === "dashboard" ? "active" : ""}" onclick="goTab('dashboard')">🏠 Tableau de bord</button>`;
+    function renderBurgerMenu() {
+      const menu = document.getElementById("burgerMenu");
+      if (!menu) return;
+      let html = `<button type="button" role="menuitem" class="burger-item ${state.activeTab === "dashboard" ? "active" : ""}" onclick="goTab('dashboard')">🏠 Tableau de bord</button>`;
+      html += `<div class="burger-sep"></div>`;
       TABS.forEach(t => {
         if (canAccessTab(t.id)) {
-          html += `<button type="button" class="${state.activeTab === t.id ? "active" : ""}" onclick="goTab('${t.id}')">${t.icon} ${esc(t.title.split("/")[0].trim())}</button>`;
+          html += `<button type="button" role="menuitem" class="burger-item ${state.activeTab === t.id ? "active" : ""}" onclick="goTab('${t.id}')">${t.icon} ${esc(t.title)}</button>`;
         }
       });
       if (isValidator()) {
-        html += `<button type="button" class="${state.activeTab === "matrice" ? "active" : ""}" onclick="goTab('matrice')">🔐 Matrice des droits</button>`;
-        html += `<button type="button" class="${state.activeTab === "parametres" ? "active" : ""}" onclick="goTab('parametres')">⚙️ Paramètres</button>`;
+        html += `<div class="burger-sep"></div>`;
+        html += `<button type="button" role="menuitem" class="burger-item ${state.activeTab === "matrice" ? "active" : ""}" onclick="goTab('matrice')">🔐 Matrice des droits</button>`;
+        html += `<button type="button" role="menuitem" class="burger-item ${state.activeTab === "parametres" ? "active" : ""}" onclick="goTab('parametres')">⚙️ Paramètres</button>`;
       }
-      nav.innerHTML = html;
+      menu.innerHTML = html;
+      menu.classList.toggle("open", burgerOpen);
+      if (burgerOpen) positionBurgerMenu();
     }
 
     function renderDashboard() {
@@ -932,6 +1249,61 @@
       render();
     }
 
+    let pendingTreasuryFile = { name: "", data: "" };
+
+    function handleTreasuryFile(file) {
+      if (!file) return;
+      const status = document.getElementById("trFileStatus");
+      if (file.size > 1500000) {
+        pendingTreasuryFile = { name: file.name + " (référence seule > 1,5 Mo)", data: "" };
+        if (status) status.textContent = "⚠️ Facture volumineuse : référence enregistrée sans contenu lourd (" + file.name + ")";
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        pendingTreasuryFile = { name: file.name, data: reader.result };
+        if (status) status.textContent = "✅ Facture prête à être jointe : " + file.name;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function viewTreasuryInvoice(id) {
+      const t = state.treasury.find(x => x.id === id);
+      if (!t || !t.invoiceName) return;
+      let previewHtml = "";
+      if (t.invoiceData && t.invoiceData.startsWith("data:image/")) {
+        previewHtml = `<img src="${t.invoiceData}" alt="${esc(t.invoiceName)}" style="max-width:100%;border-radius:8px;margin-top:10px">`;
+      } else if (t.invoiceData && t.invoiceData.startsWith("data:application/pdf")) {
+        previewHtml = `<iframe src="${t.invoiceData}" style="width:100%;height:420px;border:1px solid var(--border);border-radius:8px;margin-top:10px"></iframe>`;
+      } else {
+        previewHtml = `<p style="color:var(--muted);margin-top:8px">Aperçu intégré non disponible pour ce format. Utilisez le bouton Télécharger pour ouvrir la facture.</p>`;
+      }
+      openModal(
+        "Facture — " + (t.invoiceName || "Pièce jointe"),
+        `<p><strong>Écriture :</strong> ${esc(t.label)} (${esc(t.type)} — ${(parseFloat(t.amount) || 0).toFixed(2)} €)</p>
+         <p><strong>Date :</strong> ${esc(t.date || "—")}</p>
+         <p><strong>Fichier :</strong> ${esc(t.invoiceName)}</p>
+         ${previewHtml}`
+      );
+    }
+
+    function downloadTreasuryInvoice(id) {
+      const t = state.treasury.find(x => x.id === id);
+      if (!t || !t.invoiceName) return;
+      const a = document.createElement("a");
+      if (t.invoiceData) {
+        a.href = t.invoiceData;
+        a.download = t.invoiceName;
+      } else {
+        const blob = new Blob(["Facture référencée : " + t.invoiceName + "
+Libellé : " + t.label + "
+Montant : " + t.amount + " €"], { type: "text/plain;charset=utf-8" });
+        a.href = URL.createObjectURL(blob);
+        a.download = t.invoiceName.replace(/[^a-zA-Z0-9._-]+/g, "_") + ".txt";
+      }
+      a.click();
+    }
+
     function renderTresorerie() {
       let recettes = 0, depenses = 0;
       state.treasury.forEach(t => {
@@ -955,18 +1327,29 @@
           <div class="field"><label>Libellé</label><input type="text" id="trLabel" placeholder="Ex. Cotisation, matériel..."></div>
           <div class="field"><label>Montant (€)</label><input type="number" step="0.01" id="trAmount" placeholder="0.00"></div>
         </div>
+        <div class="dropzone" id="trDropzone" onclick="document.getElementById('trFileInput').click()">
+          <input type="file" id="trFileInput" accept=".pdf,image/*,.txt,.csv,.doc,.docx" style="display:none" onchange="handleTreasuryFile(this.files[0])">
+          <div id="trFileStatus">🧾 Déposer ou cliquer pour joindre une facture (PDF, photo, scan...)</div>
+        </div>
         <button type="button" onclick="addTreasury()">Ajouter l'écriture</button>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Date</th><th>Type</th><th>Libellé</th><th>Montant</th><th>Actions</th></tr></thead>
+            <thead><tr><th>Date</th><th>Type</th><th>Libellé</th><th>Montant</th><th>Facture</th><th>Actions</th></tr></thead>
             <tbody>
               ${state.treasury.length ? state.treasury.map(t => `<tr>
                 <td>${esc(t.date || "—")}</td>
                 <td><span class="pill ${t.type === "Recette" ? "ok" : "warn"}">${esc(t.type)}</span></td>
                 <td>${esc(t.label)}</td>
                 <td><strong>${(parseFloat(t.amount) || 0).toFixed(2)} €</strong></td>
+                <td>${t.invoiceName ? `
+                  <div><small><strong>${esc(t.invoiceName)}</strong></small></div>
+                  <div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap">
+                    <button type="button" class="secondary small" onclick="viewTreasuryInvoice('${t.id}')">Voir</button>
+                    <button type="button" class="small" onclick="downloadTreasuryInvoice('${t.id}')">Télécharger</button>
+                  </div>
+                ` : `<small style="color:var(--muted)">Aucune facture</small>`}</td>
                 <td><button type="button" class="danger small" onclick="deleteItem('treasury','${t.id}')">Suppr.</button></td>
-              </tr>`).join("") : `<tr><td colspan="5">Aucune écriture comptable enregistrée.</td></tr>`}
+              </tr>`).join("") : `<tr><td colspan="6">Aucune écriture comptable enregistrée.</td></tr>`}
             </tbody>
           </table>
         </div>
@@ -982,15 +1365,18 @@
         type: document.getElementById("trType").value,
         date: document.getElementById("trDate").value,
         label,
-        amount
+        amount,
+        invoiceName: pendingTreasuryFile.name || "",
+        invoiceData: pendingTreasuryFile.data || ""
       });
+      pendingTreasuryFile = { name: "", data: "" };
       saveState();
       render();
     }
 
     function exportTreasuryCsv() {
-      const rows = [["Date", "Type", "Libellé", "Montant"]];
-      state.treasury.forEach(t => rows.push([t.date, t.type, t.label, t.amount]));
+      const rows = [["Date", "Type", "Libellé", "Montant", "Facture"]];
+      state.treasury.forEach(t => rows.push([t.date, t.type, t.label, t.amount, t.invoiceName || ""]));
       downloadCsv("tresorerie_petit_escargot.csv", rows);
     }
 
@@ -1139,8 +1525,262 @@
       downloadCsv("travaux_petit_escargot.csv", rows);
     }
 
+    function canWriteLastMinuteInfo() {
+      const eff = effectiveProfile();
+      return ["presidente", "admin", "bureau", "ca"].includes(eff);
+    }
+
+    function formatDurationLabel(minutes) {
+      const m = parseInt(minutes, 10) || 0;
+      if (m <= 0) return "Masqué immédiatement";
+      if (m < 60) return m + " min";
+      if (m % 1440 === 0) return (m / 1440) + " j";
+      if (m % 60 === 0) return (m / 60) + " h";
+      const h = Math.floor(m / 60);
+      const rem = m % 60;
+      return h + " h " + rem + " min";
+    }
+
+    function getCommentExpiryInfo(comment) {
+      const created = new Date(comment.createdAt || Date.now()).getTime();
+      const durationMs = (parseFloat(comment.displayDurationMinutes) || 0) * 60 * 1000;
+      const expiresAt = created + durationMs;
+      const remainingMs = expiresAt - Date.now();
+      return {
+        expired: remainingMs <= 0,
+        expiresAt,
+        remainingMs
+      };
+    }
+
+    function formatRemainingTime(remainingMs) {
+      if (remainingMs <= 0) return "Expiré";
+      const totalSec = Math.floor(remainingMs / 1000);
+      const days = Math.floor(totalSec / 86400);
+      const hours = Math.floor((totalSec % 86400) / 3600);
+      const mins = Math.floor((totalSec % 3600) / 60);
+      if (days > 0) return days + "j " + hours + "h restantes";
+      if (hours > 0) return hours + "h " + mins + "min restantes";
+      return Math.max(1, mins) + " min restantes";
+    }
+
+    function addLastMinuteInfo() {
+      if (!canWriteLastMinuteInfo()) {
+        return alert("Seules la Présidente, les membres du bureau et les membres du CA peuvent publier une dernière info.");
+      }
+      const title = document.getElementById("infoTitle").value.trim();
+      const initialComment = document.getElementById("infoInitialComment").value.trim();
+      const durationSelect = document.getElementById("infoCommentDuration").value;
+      const customMin = parseFloat(document.getElementById("infoCustomMinutes").value);
+      const durationMinutes = durationSelect === "custom" ? (isNaN(customMin) ? 60 : Math.max(1, customMin)) : parseFloat(durationSelect);
+
+      if (!title) return alert("Veuillez saisir l'info de dernière minute.");
+      const eff = effectiveProfile();
+      const authorLabel = PROFILES[eff] ? PROFILES[eff].label : eff;
+      const nowIso = new Date().toISOString();
+
+      const comments = [];
+      if (initialComment) {
+        comments.push({
+          id: "c_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+          author: authorLabel,
+          text: initialComment,
+          createdAt: nowIso,
+          displayDurationMinutes: durationMinutes
+        });
+      }
+
+      state.lastMinuteInfos.unshift({
+        id: "info_" + Date.now(),
+        title,
+        author: authorLabel,
+        authorRole: eff,
+        createdAt: nowIso,
+        commentDurationMinutes: durationMinutes,
+        comments
+      });
+      saveState();
+      render();
+    }
+
+    function addInfoComment(infoId) {
+      if (!canWriteLastMinuteInfo()) {
+        return alert("Seules la Présidente, les membres du bureau et les membres du CA peuvent ajouter un commentaire.");
+      }
+      const input = document.getElementById("commentText_" + infoId);
+      const durSel = document.getElementById("commentDur_" + infoId);
+      const customInput = document.getElementById("commentCustom_" + infoId);
+      if (!input) return;
+      const text = input.value.trim();
+      if (!text) return alert("Veuillez saisir un commentaire.");
+
+      const selectedVal = durSel ? durSel.value : "1440";
+      const customVal = customInput ? parseFloat(customInput.value) : 60;
+      const durationMinutes = selectedVal === "custom" ? (isNaN(customVal) ? 60 : Math.max(1, customVal)) : parseFloat(selectedVal);
+
+      const eff = effectiveProfile();
+      const authorLabel = PROFILES[eff] ? PROFILES[eff].label : eff;
+
+      state.lastMinuteInfos = state.lastMinuteInfos.map(info => {
+        if (info.id !== infoId) return info;
+        const nextComments = Array.isArray(info.comments) ? info.comments.slice() : [];
+        nextComments.push({
+          id: "c_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+          author: authorLabel,
+          text,
+          createdAt: new Date().toISOString(),
+          displayDurationMinutes: durationMinutes
+        });
+        return Object.assign({}, info, { comments: nextComments });
+      });
+
+      saveState();
+      render();
+    }
+
+    function deleteInfoComment(infoId, commentId) {
+      if (!canWriteLastMinuteInfo()) return;
+      state.lastMinuteInfos = state.lastMinuteInfos.map(info => {
+        if (info.id !== infoId) return info;
+        return Object.assign({}, info, {
+          comments: (info.comments || []).filter(c => c.id !== commentId)
+        });
+      });
+      saveState();
+      render();
+    }
+
+    function toggleDurationCustomField(selectId, customId) {
+      const sel = document.getElementById(selectId);
+      const wrap = document.getElementById(customId);
+      if (!sel || !wrap) return;
+      wrap.style.display = sel.value === "custom" ? "flex" : "none";
+    }
+
+    function renderDernieresInfos() {
+      const writer = canWriteLastMinuteInfo();
+      const infos = Array.isArray(state.lastMinuteInfos) ? state.lastMinuteInfos : [];
+      const showExpired = state.expiredCommentMode !== "hide";
+
+      return `<div class="panel">
+        <div class="panel-header">
+          <h2>📣 Dernières infos</h2>
+          <span class="pill ${writer ? "ok" : "warn"}">${writer ? "Rédaction autorisée (Présidente / Bureau / CA)" : "Lecture seule (réservé Présidente / Bureau / CA pour écrire)"}</span>
+        </div>
+
+        ${writer ? `
+          <div class="alert-banner" style="background:#f5f9f7;border-color:#c7dcd2;border-left-color:var(--primary)">
+            <h3 style="margin:0 0 10px;color:var(--primary-dark)">✍️ Publier une info de dernière minute</h3>
+            <div class="form-grid">
+              <div class="field" style="grid-column: span 2;">
+                <label>Info de dernière minute</label>
+                <input type="text" id="infoTitle" placeholder="Ex. Changement d'horaire, sortie annulée, information urgente...">
+              </div>
+              <div class="field">
+                <label>Durée d'affichage des commentaires (définie à la rédaction)</label>
+                <select id="infoCommentDuration" onchange="toggleDurationCustomField('infoCommentDuration', 'infoCustomWrap')">
+                  <option value="15">15 minutes</option>
+                  <option value="60">1 heure</option>
+                  <option value="240">4 heures</option>
+                  <option value="1440" selected>24 heures (1 jour)</option>
+                  <option value="4320">3 jours</option>
+                  <option value="10080">7 jours (1 semaine)</option>
+                  <option value="custom">Durée personnalisée (en minutes)</option>
+                </select>
+              </div>
+              <div class="field" id="infoCustomWrap" style="display:none">
+                <label>Durée personnalisée (minutes)</label>
+                <input type="number" min="1" step="1" id="infoCustomMinutes" value="120" placeholder="Ex. 120">
+              </div>
+            </div>
+            <div class="field" style="margin-bottom:10px">
+              <label>Premier commentaire associé (optionnel — même durée d'affichage)</label>
+              <textarea id="infoInitialComment" rows="2" placeholder="Précision ou commentaire lié à cette dernière info..."></textarea>
+            </div>
+            <button type="button" onclick="addLastMinuteInfo()">Publier la dernière info</button>
+          </div>
+        ` : `
+          <div class="alert-banner">
+            <strong>Information :</strong> La rédaction des infos de dernière minute et de leurs commentaires est réservée à la <strong>Présidente</strong>, aux <strong>membres du bureau</strong> et aux <strong>membres du CA</strong>.
+          </div>
+        `}
+
+        <div class="dashboard-stack" style="margin-top:16px">
+          ${infos.length ? infos.map(info => {
+            const rawComments = Array.isArray(info.comments) ? info.comments : [];
+            const visibleComments = rawComments
+              .map(c => Object.assign({}, c, { _exp: getCommentExpiryInfo(c) }))
+              .filter(c => showExpired || !c._exp.expired);
+
+            return `<div class="panel" style="margin-bottom:0;border:1px solid var(--border);box-shadow:none">
+              <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:10px">
+                <div>
+                  <span class="pill ok">Publié par ${esc(info.author || "Direction")}</span>
+                  <span class="pill warn">Durée commentaires : ${esc(formatDurationLabel(info.commentDurationMinutes))}</span>
+                  <h3 style="margin:8px 0 4px;color:var(--primary-dark);font-size:1.12rem">${esc(info.title)}</h3>
+                  <small style="color:var(--muted)">Publié le ${esc(new Date(info.createdAt || Date.now()).toLocaleString("fr-FR"))}</small>
+                </div>
+                ${writer ? `<button type="button" class="danger small" onclick="deleteItem('lastMinuteInfos','${info.id}')">Suppr. l'info</button>` : ""}
+              </div>
+
+              <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border)">
+                <strong style="font-size:0.92rem;color:var(--slate)">💬 Commentaires (${visibleComments.filter(c => !c._exp.expired).length} actif(s))</strong>
+
+                <div style="margin-top:8px;display:flex;flex-direction:column;gap:8px">
+                  ${visibleComments.length ? visibleComments.map(c => `
+                    <div style="padding:10px 12px;border-radius:10px;background:${c._exp.expired ? "#f9f1f1" : "var(--surface-alt)"};border:1px solid ${c._exp.expired ? "#e7c9c9" : "var(--border)"}">
+                      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px">
+                        <div>
+                          <strong style="font-size:0.88rem">${esc(c.author || "Membre")}</strong>
+                          <small style="color:var(--muted);margin-left:6px">${esc(new Date(c.createdAt || Date.now()).toLocaleString("fr-FR"))}</small>
+                        </div>
+                        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                          <span class="pill ${c._exp.expired ? "locked" : "ok"}">${c._exp.expired ? "Affichage expiré" : esc(formatRemainingTime(c._exp.remainingMs))}</span>
+                          <span class="pill">Durée : ${esc(formatDurationLabel(c.displayDurationMinutes))}</span>
+                          ${writer ? `<button type="button" class="danger small" onclick="deleteInfoComment('${info.id}','${c.id}')">Suppr.</button>` : ""}
+                        </div>
+                      </div>
+                      <p style="margin:6px 0 0;font-size:0.9rem;${c._exp.expired ? "color:var(--muted);font-style:italic" : ""}">${esc(c.text)}</p>
+                    </div>
+                  `).join("") : `<p style="color:var(--muted);font-size:0.88rem;margin:6px 0">Aucun commentaire visible pour le moment.</p>`}
+                </div>
+
+                ${writer ? `
+                  <div style="margin-top:12px;padding:10px 12px;border-radius:10px;background:#fafcfb;border:1px dashed var(--border)">
+                    <div class="form-grid" style="margin-bottom:8px">
+                      <div class="field" style="grid-column: span 2;">
+                        <label>Nouveau commentaire</label>
+                        <input type="text" id="commentText_${info.id}" placeholder="Ajouter un commentaire sur cette info...">
+                      </div>
+                      <div class="field">
+                        <label>Durée d'affichage du commentaire</label>
+                        <select id="commentDur_${info.id}" onchange="toggleDurationCustomField('commentDur_${info.id}', 'commentCustomWrap_${info.id}')">
+                          <option value="15">15 minutes</option>
+                          <option value="60">1 heure</option>
+                          <option value="240">4 heures</option>
+                          <option value="1440" ${String(info.commentDurationMinutes) === "1440" ? "selected" : ""}>24 heures (1 jour)</option>
+                          <option value="4320">3 jours</option>
+                          <option value="10080">7 jours (1 semaine)</option>
+                          <option value="custom">Personnalisée (minutes)</option>
+                        </select>
+                      </div>
+                      <div class="field" id="commentCustomWrap_${info.id}" style="display:none">
+                        <label>Minutes</label>
+                        <input type="number" min="1" step="1" id="commentCustom_${info.id}" value="${esc(info.commentDurationMinutes || 60)}">
+                      </div>
+                    </div>
+                    <button type="button" class="small" onclick="addInfoComment('${info.id}')">Ajouter le commentaire</button>
+                  </div>
+                ` : ""}
+              </div>
+            </div>`;
+          }).join("") : `<p style="color:var(--muted)">Aucune dernière info publiée pour le moment.</p>`}
+        </div>
+      </div>`;
+    }
+
     function renderMatrice() {
-      const roles = ["coordinateur", "secretaire", "salarie", "famille"];
+      const roles = ["bureau", "ca", "coordinateur", "secretaire", "salarie", "famille"];
       return `<div class="panel">
         <div class="panel-header">
           <h2>🔐 Matrice des droits d'accès par onglet</h2>
@@ -1153,6 +1793,8 @@
               <tr>
                 <th>Onglet</th>
                 <th>Présidente & Admin</th>
+                <th>Membre du bureau</th>
+                <th>Membre du CA</th>
                 <th>Coordinateur</th>
                 <th>Secrétaire</th>
                 <th>Salarié</th>
@@ -1177,17 +1819,71 @@
       saveState();
     }
 
+    function saveSupaSettings() {
+      const url = (document.getElementById("supaUrlInput").value || "").trim();
+      const key = (document.getElementById("supaKeyInput").value || "").trim();
+      const recordId = (document.getElementById("supaRecordIdInput").value || "petit_escargot_main").trim() || "petit_escargot_main";
+      const autoSync = document.getElementById("supaAutoSyncInput").checked;
+      supaConfig = { url, key, recordId, autoSync };
+      localStorage.setItem(SUPA_CFG_KEY, JSON.stringify(supaConfig));
+      initSupabaseClient();
+      render();
+      alert(url && key ? "Paramètres Supabase enregistrés. Vous pouvez maintenant tester la connexion ou envoyer vos données." : "Configuration Supabase effacée (mode local uniquement).");
+    }
+
+    async function testAndPushSupabase() {
+      const ok = await pushStateToSupabase();
+      if (ok) {
+        alert("✅ Connexion réussie et données envoyées sur Supabase !");
+      } else {
+        alert("❌ Échec de l'envoi vers Supabase. Vérifiez l'URL, la clé Publishable et que le script SQL supabase_setup.sql a bien été exécuté.");
+      }
+    }
+
     function renderParametres() {
+      const isConfigured = !!(supaConfig.url && supaConfig.key);
       return `<div class="panel">
         <div class="panel-header">
           <h2>⚙️ Paramètres & Sauvegarde</h2>
           <span class="pill ok">Réservé Présidente & Administrateur</span>
         </div>
 
+        <h3>☁️ Connexion Base de données Supabase (Multi-appareils)</h3>
+        <p style="color:var(--muted);margin-top:0">Collez l'<strong>URL du projet</strong> et la clé publique <strong>Publishable</strong> (<code>sb_publishable_...</code>) de votre projet Supabase après avoir exécuté le fichier <code>supabase_setup.sql</code> dans le SQL Editor.</p>
+        <div class="form-grid">
+          <div class="field">
+            <label>URL du projet Supabase</label>
+            <input type="text" id="supaUrlInput" value="${esc(supaConfig.url)}" placeholder="https://xxxxxxxxxxxx.supabase.co">
+          </div>
+          <div class="field">
+            <label>Clé publique (Publishable / anon key)</label>
+            <input type="text" id="supaKeyInput" value="${esc(supaConfig.key)}" placeholder="sb_publishable_... ou eyJ...">
+          </div>
+          <div class="field">
+            <label>Identifiant de l'espace (Table association_state)</label>
+            <input type="text" id="supaRecordIdInput" value="${esc(supaConfig.recordId || "petit_escargot_main")}" placeholder="petit_escargot_main">
+          </div>
+        </div>
+        <div style="margin-bottom:10px">
+          <label style="display:inline-flex;align-items:center;gap:8px;font-size:0.9rem;cursor:pointer">
+            <input type="checkbox" id="supaAutoSyncInput" ${supaConfig.autoSync !== false ? "checked" : ""}>
+            Synchroniser automatiquement chaque modification vers Supabase
+          </label>
+        </div>
+        <div class="controls" style="margin-bottom:18px">
+          <button type="button" onclick="saveSupaSettings()">Enregistrer la configuration Supabase</button>
+          ${isConfigured ? `
+            <button type="button" class="accent" onclick="testAndPushSupabase()">⬆️ Envoyer mes données locales vers Supabase</button>
+            <button type="button" class="secondary" onclick="pullStateFromSupabase(false)">⬇️ Récupérer depuis Supabase</button>
+          ` : ""}
+        </div>
+
+        <hr style="border:none;border-top:1px solid var(--border);margin:18px 0">
+
         <h3>Logo de l'association</h3>
         <div class="controls" style="margin-bottom:16px">
           <input type="file" accept="image/*" onchange="uploadLogo(this.files[0])">
-          <button type="button" class="secondary small" onclick="state.customLogo='';saveState();render()">Restaurer le logo SVG</button>
+          <button type="button" class="secondary small" onclick="state.customLogo='';saveState();render()">Restaurer le logo par défaut</button>
         </div>
 
         <h3>Sauvegarde et transfert des données (JSON)</h3>
@@ -1264,16 +1960,21 @@
       a.click();
     }
 
-    function bindDragDrop() {
-      const dz = document.getElementById("rhDropzone");
+    function bindDropzone(dzId, handler) {
+      const dz = document.getElementById(dzId);
       if (!dz) return;
       dz.addEventListener("dragover", e => { e.preventDefault(); dz.classList.add("dragover"); });
       dz.addEventListener("dragleave", () => dz.classList.remove("dragover"));
       dz.addEventListener("drop", e => {
         e.preventDefault();
         dz.classList.remove("dragover");
-        if (e.dataTransfer.files && e.dataTransfer.files[0]) handleRhFile(e.dataTransfer.files[0]);
+        if (e.dataTransfer.files && e.dataTransfer.files[0]) handler(e.dataTransfer.files[0]);
       });
+    }
+
+    function bindDragDrop() {
+      bindDropzone("rhDropzone", handleRhFile);
+      bindDropzone("trDropzone", handleTreasuryFile);
     }
 
     function render() {
@@ -1286,18 +1987,19 @@
         prevBtn.style.display = canPrev ? "" : "none";
         prevBtn.textContent = state.previewMember ? "Aperçu adhérent : ON" : "Aperçu adhérent : OFF";
       }
-      renderNav();
+      renderBurgerMenu();
 
       const main = document.getElementById("mainContent");
       if (!canAccessTab(state.activeTab)) state.activeTab = "dashboard";
 
       switch (state.activeTab) {
+        case "dernieres_infos": main.innerHTML = renderDernieresInfos(); break;
         case "rh": main.innerHTML = renderRH(); bindDragDrop(); break;
         case "reunions": main.innerHTML = renderReunions(); break;
         case "familles": main.innerHTML = renderFamilles(); break;
         case "adherents": main.innerHTML = renderAdherents(); break;
         case "evenements": main.innerHTML = renderEvenements(); break;
-        case "tresorerie": main.innerHTML = renderTresorerie(); break;
+        case "tresorerie": main.innerHTML = renderTresorerie(); bindDropzone("trDropzone", handleTreasuryFile); break;
         case "courses": main.innerHTML = renderCourses(); break;
         case "travaux": main.innerHTML = renderTravaux(); break;
         case "matrice": main.innerHTML = renderMatrice(); break;
@@ -1307,6 +2009,10 @@
     }
 
     render();
+    initSupabaseClient();
+    if (supaConfig.url && supaConfig.key) {
+      pullStateFromSupabase(true);
+    }
   </script>
 </body>
 </html>
