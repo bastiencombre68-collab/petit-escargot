@@ -1,5 +1,5 @@
 function renderMatrice() {
-      const roles = ["tresorier", "bureau", "ca", "coordinateur", "secretaire", "salarie", "famille"];
+      const roles = ["bureau", "ca", "coordinateur", "secretaire", "salarie", "famille"];
       return `<div class="panel">
         <div class="panel-header">
           <h2>🔐 Matrice des droits d'accès par onglet</h2>
@@ -12,7 +12,6 @@ function renderMatrice() {
               <tr>
                 <th>Onglet</th>
                 <th>Présidente & Admin</th>
-                <th>Trésorier</th>
                 <th>Membre du bureau</th>
                 <th>Membre du CA</th>
                 <th>Coordinateur</th>

@@ -1,7 +1,6 @@
 const DEFAULT_PROFILE_PASSWORDS = {
   presidente: "celine2026",
   admin: "admin2026",
-  tresorier: "tresorier2026",
   bureau: "bureau2026",
   ca: "ca2026",
   coordinateur: "coord2026",
@@ -52,7 +51,6 @@ function renderLoginScreen() {
       <div style="margin-top:6px;display:grid;grid-template-columns:1fr 1fr;gap:4px 12px">
         <span>Présidente : <code>celine2026</code></span>
         <span>Administrateur : <code>admin2026</code></span>
-        <span>Trésorier : <code>tresorier2026</code></span>
         <span>Bureau : <code>bureau2026</code></span>
         <span>CA : <code>ca2026</code></span>
         <span>Coordinateur : <code>coord2026</code></span>
