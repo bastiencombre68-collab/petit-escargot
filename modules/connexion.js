@@ -1,6 +1,7 @@
 const DEFAULT_PROFILE_PASSWORDS = {
   presidente: "celine2026",
   admin: "admin2026",
+  tresorier: "tresorier2026",
   bureau: "bureau2026",
   ca: "ca2026",
   coordinateur: "coord2026",
@@ -45,20 +46,6 @@ function renderLoginScreen() {
 
       <button type="submit" style="margin-top:4px;padding:11px 16px;font-size:1rem">Se connecter</button>
     </form>
-
-    <div style="margin-top:18px;padding-top:12px;border-top:1px solid var(--border);font-size:0.82rem;color:var(--muted)">
-      <strong>Codes par défaut (modifiables dans Paramètres par la Présidente ou l'Administrateur) :</strong>
-      <div style="margin-top:6px;display:grid;grid-template-columns:1fr 1fr;gap:4px 12px">
-        <span>Présidente : <code>celine2026</code></span>
-        <span>Administrateur : <code>admin2026</code></span>
-        <span>Bureau : <code>bureau2026</code></span>
-        <span>CA : <code>ca2026</code></span>
-        <span>Coordinateur : <code>coord2026</code></span>
-        <span>Secrétaire : <code>sec2026</code></span>
-        <span>Salarié : <code>salarie2026</code></span>
-        <span>Famille : <code>famille2026</code></span>
-      </div>
-    </div>
   </div>`;
 }
 
