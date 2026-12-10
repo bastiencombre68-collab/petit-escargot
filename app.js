@@ -225,6 +225,7 @@ function scheduleModuleSync(modKey) {
 const PROFILES = {
       presidente: { label: "Présidente (Céline Combre)", isAdminOrPres: true },
       admin: { label: "Administrateur", isAdminOrPres: true },
+      tresorier: { label: "Trésorier", isAdminOrPres: false },
       bureau: { label: "Membre du bureau", isAdminOrPres: false },
       ca: { label: "Membre du CA", isAdminOrPres: false },
       coordinateur: { label: "Coordinateur", isAdminOrPres: false },
@@ -246,15 +247,15 @@ const PROFILES = {
     ];
 
     const DEFAULT_PERMISSIONS = {
-      dernieres_infos: { presidente: true, admin: true, bureau: true, ca: true, coordinateur: true, secretaire: true, salarie: true, famille: true },
-      rh: { presidente: true, admin: true, bureau: true, ca: true, coordinateur: true, secretaire: false, salarie: true, famille: false },
-      reunions: { presidente: true, admin: true, coordinateur: true, secretaire: true, salarie: true, famille: true },
-      familles: { presidente: true, admin: true, coordinateur: true, secretaire: true, salarie: false, famille: true },
-      adherents: { presidente: true, admin: true, coordinateur: true, secretaire: true, salarie: false, famille: false },
-      evenements: { presidente: true, admin: true, coordinateur: true, secretaire: true, salarie: true, famille: true },
-      tresorerie: { presidente: true, admin: true, coordinateur: false, secretaire: true, salarie: false, famille: false },
-      courses: { presidente: true, admin: true, coordinateur: true, secretaire: true, salarie: true, famille: false },
-      travaux: { presidente: true, admin: true, coordinateur: true, secretaire: true, salarie: true, famille: false }
+      dernieres_infos: { presidente: true, admin: true, tresorier: true, bureau: true, ca: true, coordinateur: true, secretaire: true, salarie: true, famille: true },
+      rh: { presidente: true, admin: true, tresorier: false, bureau: true, ca: true, coordinateur: true, secretaire: false, salarie: true, famille: false },
+      reunions: { presidente: true, admin: true, tresorier: true, bureau: true, ca: true, coordinateur: true, secretaire: true, salarie: true, famille: true },
+      familles: { presidente: true, admin: true, tresorier: false, bureau: false, ca: false, coordinateur: true, secretaire: true, salarie: false, famille: true },
+      adherents: { presidente: true, admin: true, tresorier: true, bureau: false, ca: false, coordinateur: true, secretaire: true, salarie: false, famille: false },
+      evenements: { presidente: true, admin: true, tresorier: true, bureau: true, ca: true, coordinateur: true, secretaire: true, salarie: true, famille: true },
+      tresorerie: { presidente: true, admin: true, tresorier: true, bureau: true, ca: false, coordinateur: false, secretaire: true, salarie: false, famille: false },
+      courses: { presidente: true, admin: true, tresorier: true, bureau: true, ca: false, coordinateur: true, secretaire: true, salarie: true, famille: false },
+      travaux: { presidente: true, admin: true, tresorier: true, bureau: true, ca: false, coordinateur: true, secretaire: true, salarie: true, famille: false }
     };
 
     const defaultState = {
@@ -268,6 +269,7 @@ const PROFILES = {
       profilePasswords: {
         presidente: "celine2026",
         admin: "admin2026",
+        tresorier: "tresorier2026",
         bureau: "bureau2026",
         ca: "ca2026",
         coordinateur: "coord2026",
@@ -323,10 +325,8 @@ const PROFILES = {
       expiredCommentMode: "badge"
     };
 
-    
 function loadState() {
   const base = JSON.parse(JSON.stringify(defaultState));
-  // 1. Session preferences (local browser only)
   try {
     const sess = JSON.parse(localStorage.getItem(STORAGE_PREFIX + "session") || "{}");
     if (typeof sess.isAuthenticated === "boolean") base.isAuthenticated = sess.isAuthenticated;
@@ -337,7 +337,6 @@ function loadState() {
     if (sess.activeTab) base.activeTab = sess.activeTab;
   } catch (e) {}
 
-  // 2. Migrate legacy monolithic storage if present and modular keys not yet saved
   let legacy = null;
   try {
     const rawLegacy = localStorage.getItem(LEGACY_STORAGE_KEY);
@@ -354,9 +353,23 @@ function loadState() {
 
     def.keys.forEach(k => {
       if (loadedMod && Object.prototype.hasOwnProperty.call(loadedMod, k)) {
-        base[k] = loadedMod[k];
+        if (k === "permissions" || k === "profilePasswords") {
+          base[k] = Object.assign({}, base[k], loadedMod[k]);
+        } else {
+          base[k] = loadedMod[k];
+        }
       } else if (legacy && Object.prototype.hasOwnProperty.call(legacy, k)) {
         base[k] = legacy[k];
+      }
+    });
+  });
+
+  // Ensure new roles (like tresorier) inherit default permissions on every tab if missing from saved matrix
+  Object.keys(DEFAULT_PERMISSIONS).forEach(tabId => {
+    if (!base.permissions[tabId]) base.permissions[tabId] = {};
+    Object.keys(DEFAULT_PERMISSIONS[tabId]).forEach(roleKey => {
+      if (typeof base.permissions[tabId][roleKey] !== "boolean") {
+        base.permissions[tabId][roleKey] = DEFAULT_PERMISSIONS[tabId][roleKey];
       }
     });
   });
@@ -401,7 +414,6 @@ function saveModule(modKey) {
 
 function saveState() {
   saveSessionLocal();
-  // Detect active tab module or sync modified modules independently
   const tabToMod = {
     dernieres_infos: "dernieres_infos",
     rh: "rh",
@@ -620,7 +632,6 @@ function effectiveProfile() {
       </div>`;
     }
 
-    
 function deleteItem(collection, id) {
       state[collection] = state[collection].filter(x => x.id !== id);
       const modKey = KEY_TO_MODULE[collection];
@@ -629,8 +640,9 @@ function deleteItem(collection, id) {
     }
 
     function downloadCsv(filename, rows) {
-      const csv = rows.map(r => r.map(v => `"${String(v || "").replace(/"/g, '""')}"`).join(";")).join("\n");
-      const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+      const csv = rows.map(r => r.map(v => `"${String(v || "").replace(/"/g, '""')}"`).join(";")).join("
+");
+      const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8;" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
       a.download = filename;
