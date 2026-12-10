@@ -12,7 +12,7 @@ const MODULE_DEFINITIONS = {
   tresorerie: { keys: ["treasury"], label: "Trésorerie" },
   courses: { keys: ["shoppingDate", "shoppingItems"], label: "Liste de courses" },
   travaux: { keys: ["works"], label: "Travaux" },
-  gouvernance: { keys: ["permissions", "customLogo"], label: "Droits & Logo" }
+  gouvernance: { keys: ["permissions", "customLogo", "profilePasswords"], label: "Droits, Mots de passe & Logo" }
 };
 
 const KEY_TO_MODULE = {};
@@ -258,10 +258,23 @@ const PROFILES = {
     };
 
     const defaultState = {
+      isAuthenticated: false,
+      authenticatedRole: "",
+      lastLoginProfile: "presidente",
       currentProfile: "presidente",
       previewMember: false,
       activeTab: "dashboard",
       customLogo: "",
+      profilePasswords: {
+        presidente: "celine2026",
+        admin: "admin2026",
+        bureau: "bureau2026",
+        ca: "ca2026",
+        coordinateur: "coord2026",
+        secretaire: "sec2026",
+        salarie: "salarie2026",
+        famille: "famille2026"
+      },
       permissions: JSON.parse(JSON.stringify(DEFAULT_PERMISSIONS)),
       rhDocs: [
         { id: "rh1", category: "Règlement intérieur", title: "Règlement intérieur de la structure", note: "Version applicable à l'ensemble de l'équipe.", fileName: "", fileData: "", date: "2026-09-01" },
@@ -316,6 +329,9 @@ function loadState() {
   // 1. Session preferences (local browser only)
   try {
     const sess = JSON.parse(localStorage.getItem(STORAGE_PREFIX + "session") || "{}");
+    if (typeof sess.isAuthenticated === "boolean") base.isAuthenticated = sess.isAuthenticated;
+    if (sess.authenticatedRole) base.authenticatedRole = sess.authenticatedRole;
+    if (sess.lastLoginProfile) base.lastLoginProfile = sess.lastLoginProfile;
     if (sess.currentProfile) base.currentProfile = sess.currentProfile;
     if (typeof sess.previewMember === "boolean") base.previewMember = sess.previewMember;
     if (sess.activeTab) base.activeTab = sess.activeTab;
@@ -345,6 +361,13 @@ function loadState() {
     });
   });
 
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const urlProf = (params.get("profil") || "").trim().toLowerCase();
+    if (urlProf && PROFILES[urlProf]) {
+      base.currentProfile = urlProf;
+    }
+  } catch (e) {}
   return base;
 }
 
@@ -357,6 +380,9 @@ let burgerOpen = false;
 function saveSessionLocal() {
   try {
     localStorage.setItem(STORAGE_PREFIX + "session", JSON.stringify({
+      isAuthenticated: !!state.isAuthenticated,
+      authenticatedRole: state.authenticatedRole || "",
+      lastLoginProfile: state.lastLoginProfile || "presidente",
       currentProfile: state.currentProfile,
       previewMember: state.previewMember,
       activeTab: state.activeTab
@@ -516,11 +542,20 @@ function effectiveProfile() {
       }
     });
 
+    function isRealValidatorSession() {
+      const authRole = state.authenticatedRole || state.currentProfile;
+      return authRole === "presidente" || authRole === "admin";
+    }
+
     function changeProfile(val) {
+      if (!isRealValidatorSession()) {
+        render();
+        return;
+      }
       state.currentProfile = val;
       if (val !== "presidente" && val !== "admin") state.previewMember = false;
       if (!canAccessTab(state.activeTab)) state.activeTab = "dashboard";
-      saveState();
+      saveSessionLocal();
       render();
     }
 
@@ -621,17 +656,39 @@ function deleteItem(collection, id) {
 
     function render() {
       renderLogo();
+      const topControls = document.querySelector("header.topbar .controls");
+      const main = document.getElementById("mainContent");
+      if (!state.isAuthenticated) {
+        if (topControls) topControls.style.display = "none";
+        main.innerHTML = renderLoginScreen();
+        return;
+      }
+      if (topControls) topControls.style.display = "";
+
+      const canSwitchProfile = isRealValidatorSession();
       const sel = document.getElementById("profileSelect");
-      if (sel) sel.value = state.currentProfile;
+      const lockedBadge = document.getElementById("profileLockedBadge");
+      if (sel) {
+        sel.value = state.currentProfile;
+        sel.style.display = canSwitchProfile ? "" : "none";
+        sel.disabled = !canSwitchProfile;
+      }
+      if (lockedBadge) {
+        if (canSwitchProfile) {
+          lockedBadge.style.display = "none";
+        } else {
+          const profLabel = PROFILES[state.currentProfile] ? PROFILES[state.currentProfile].label : state.currentProfile;
+          lockedBadge.style.display = "inline-flex";
+          lockedBadge.innerHTML = `🔒 ${esc(profLabel)}`;
+        }
+      }
       const prevBtn = document.getElementById("previewToggleBtn");
       if (prevBtn) {
-        const canPrev = state.currentProfile === "presidente" || state.currentProfile === "admin";
-        prevBtn.style.display = canPrev ? "" : "none";
+        prevBtn.style.display = canSwitchProfile ? "" : "none";
         prevBtn.textContent = state.previewMember ? "Aperçu adhérent : ON" : "Aperçu adhérent : OFF";
       }
       renderBurgerMenu();
 
-      const main = document.getElementById("mainContent");
       if (!canAccessTab(state.activeTab)) state.activeTab = "dashboard";
 
       switch (state.activeTab) {
