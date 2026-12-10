@@ -99,6 +99,22 @@ function renderMatrice() {
 
         <hr style="border:none;border-top:1px solid var(--border);margin:18px 0">
 
+        <h3>🔑 Mots de passe des profils de connexion</h3>
+        <p style="color:var(--muted);margin-top:0">Modifiez les codes d'accès de chaque profil. Ils sont synchronisés automatiquement avec le module Gouvernance sur Supabase.</p>
+        <div class="form-grid">
+          ${Object.keys(PROFILES).map(roleKey => `
+            <div class="field">
+              <label>${esc(PROFILES[roleKey].label)}</label>
+              <input type="text" id="pwdRole_${roleKey}" value="${esc(getProfilePassword(roleKey))}" placeholder="Mot de passe">
+            </div>
+          `).join("")}
+        </div>
+        <div class="controls" style="margin-bottom:18px">
+          <button type="button" onclick="saveProfilePasswords()">Enregistrer les mots de passe</button>
+        </div>
+
+        <hr style="border:none;border-top:1px solid var(--border);margin:18px 0">
+
         <h3>Logo de l'association</h3>
         <div class="controls" style="margin-bottom:16px">
           <input type="file" accept="image/*" onchange="uploadLogo(this.files[0])">
@@ -162,4 +178,16 @@ function renderMatrice() {
       state = JSON.parse(JSON.stringify(defaultState));
       saveState();
       render();
+    }
+
+    function saveProfilePasswords() {
+      if (!state.profilePasswords) state.profilePasswords = {};
+      Object.keys(PROFILES).forEach(roleKey => {
+        const inp = document.getElementById("pwdRole_" + roleKey);
+        if (inp && inp.value.trim()) {
+          state.profilePasswords[roleKey] = inp.value.trim();
+        }
+      });
+      saveModule("gouvernance");
+      alert("✅ Mots de passe des profils enregistrés.");
     }
