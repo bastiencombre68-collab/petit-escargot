@@ -138,7 +138,6 @@ function canWriteLastMinuteInfo() {
       return `<div class="panel">
         <div class="panel-header">
           <h2>📣 Dernières infos</h2>
-          <span class="pill ${writer ? "ok" : "warn"}">${writer ? "Rédaction autorisée (Présidente / Bureau / CA)" : "Lecture seule (réservé Présidente / Bureau / CA pour écrire)"}</span>
         </div>
 
         ${writer ? `
@@ -172,11 +171,7 @@ function canWriteLastMinuteInfo() {
             </div>
             <button type="button" onclick="addLastMinuteInfo()">Publier la dernière info</button>
           </div>
-        ` : `
-          <div class="alert-banner">
-            <strong>Information :</strong> La rédaction des infos de dernière minute et de leurs commentaires est réservée à la <strong>Présidente</strong>, aux <strong>membres du bureau</strong> et aux <strong>membres du CA</strong>.
-          </div>
-        `}
+        ` : ``}
 
         <div class="dashboard-stack" style="margin-top:16px">
           ${infos.length ? infos.map(info => {
