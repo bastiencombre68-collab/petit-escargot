@@ -1,0 +1,657 @@
+const STORAGE_PREFIX = "petit_escargot_mod_v2_";
+const LEGACY_STORAGE_KEY = "petit_escargot_app_v1";
+const SUPA_CFG_KEY = "petit_escargot_supabase_cfg_v1";
+
+const MODULE_DEFINITIONS = {
+  dernieres_infos: { keys: ["lastMinuteInfos", "expiredCommentMode"], label: "Dernières infos" },
+  rh: { keys: ["rhDocs"], label: "Ressources Humaines" },
+  reunions: { keys: ["meetings"], label: "Réunions" },
+  familles: { keys: ["familyAlerts", "familyDocs"], label: "Espace Familles" },
+  adherents: { keys: ["adherents"], label: "Adhérents" },
+  evenements: { keys: ["events"], label: "Événements" },
+  tresorerie: { keys: ["treasury"], label: "Trésorerie" },
+  courses: { keys: ["shoppingDate", "shoppingItems"], label: "Liste de courses" },
+  travaux: { keys: ["works"], label: "Travaux" },
+  gouvernance: { keys: ["permissions", "customLogo"], label: "Droits & Logo" }
+};
+
+const KEY_TO_MODULE = {};
+Object.keys(MODULE_DEFINITIONS).forEach(modKey => {
+  MODULE_DEFINITIONS[modKey].keys.forEach(k => { KEY_TO_MODULE[k] = modKey; });
+});
+
+function loadSupaConfig() {
+  try {
+    const raw = localStorage.getItem(SUPA_CFG_KEY);
+    if (!raw) return { url: "", key: "", recordId: "petit_escargot_main", autoSync: true };
+    return Object.assign({ url: "", key: "", recordId: "petit_escargot_main", autoSync: true }, JSON.parse(raw));
+  } catch (e) {
+    return { url: "", key: "", recordId: "petit_escargot_main", autoSync: true };
+  }
+}
+
+let supaConfig = loadSupaConfig();
+let supaClient = null;
+let supaStatus = { state: "local", text: "☁️ Mode local" };
+const moduleSyncTimers = {};
+const dirtyModules = new Set();
+
+function initSupabaseClient() {
+  supaClient = null;
+  if (!supaConfig.url || !supaConfig.key) {
+    setSupaStatus("local", "☁️ Mode local");
+    return null;
+  }
+  if (!window.supabase || typeof window.supabase.createClient !== "function") {
+    setSupaStatus("warn", "⚠️ SDK Supabase hors ligne");
+    return null;
+  }
+  try {
+    supaClient = window.supabase.createClient(supaConfig.url.trim(), supaConfig.key.trim());
+    setSupaStatus("ok", "☁️ Supabase prêt");
+    return supaClient;
+  } catch (e) {
+    setSupaStatus("err", "⚠️ Config Supabase invalide");
+    return null;
+  }
+}
+
+function setSupaStatus(mode, text) {
+  supaStatus = { state: mode, text };
+  const badge = document.getElementById("supaBadge");
+  if (!badge) return;
+  badge.textContent = text;
+  badge.className = "pill" + (mode === "ok" ? " ok" : mode === "warn" ? " warn" : mode === "err" ? " locked" : "");
+}
+
+function extractModulePayload(modKey) {
+  const def = MODULE_DEFINITIONS[modKey];
+  if (!def) return {};
+  const payload = {};
+  def.keys.forEach(k => {
+    payload[k] = JSON.parse(JSON.stringify(state[k]));
+  });
+  return payload;
+}
+
+function applyModulePayload(modKey, payload) {
+  const def = MODULE_DEFINITIONS[modKey];
+  if (!def || !payload) return;
+  def.keys.forEach(k => {
+    if (Object.prototype.hasOwnProperty.call(payload, k)) {
+      state[k] = payload[k];
+    }
+  });
+  saveModuleLocal(modKey);
+}
+
+function saveModuleLocal(modKey) {
+  try {
+    localStorage.setItem(STORAGE_PREFIX + modKey, JSON.stringify(extractModulePayload(modKey)));
+  } catch (e) {
+    alert("Espace de stockage local saturé pour le module " + modKey + ".");
+  }
+}
+
+async function pushModuleToSupabase(modKey) {
+  if (!supaClient) initSupabaseClient();
+  if (!supaClient) return false;
+  const label = MODULE_DEFINITIONS[modKey] ? MODULE_DEFINITIONS[modKey].label : modKey;
+  setSupaStatus("warn", "⏳ Envoi (" + label + ")...");
+  try {
+    const eff = effectiveProfile();
+    const author = PROFILES[eff] ? PROFILES[eff].label : eff;
+    const payload = extractModulePayload(modKey);
+    const { error } = await supaClient
+      .from("association_modules")
+      .upsert({
+        space_id: supaConfig.recordId || "petit_escargot_main",
+        module_key: modKey,
+        data: payload,
+        updated_at: new Date().toISOString(),
+        updated_by: author
+      }, { onConflict: "space_id,module_key" });
+    if (error) {
+      console.error("Supabase module push error:", modKey, error);
+      setSupaStatus("err", "⚠️ Erreur Supabase (" + label + ")");
+      return false;
+    }
+    dirtyModules.delete(modKey);
+    setSupaStatus("ok", "☁️ " + label + " synchro (" + new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) + ")");
+    return true;
+  } catch (err) {
+    console.error("Supabase module push exception:", modKey, err);
+    setSupaStatus("err", "⚠️ Hors ligne");
+    return false;
+  }
+}
+
+async function pushAllModulesToSupabase() {
+  const modKeys = Object.keys(MODULE_DEFINITIONS);
+  let allOk = true;
+  for (const modKey of modKeys) {
+    const ok = await pushModuleToSupabase(modKey);
+    if (!ok) allOk = false;
+  }
+  return allOk;
+}
+
+async function pullModuleFromSupabase(modKey, silent) {
+  if (!supaClient) initSupabaseClient();
+  if (!supaClient) {
+    if (!silent) alert("Configurez d'abord l'URL et la clé Publishable Supabase dans Paramètres.");
+    return false;
+  }
+  try {
+    const { data, error } = await supaClient
+      .from("association_modules")
+      .select("data, updated_at, updated_by")
+      .eq("space_id", supaConfig.recordId || "petit_escargot_main")
+      .eq("module_key", modKey)
+      .maybeSingle();
+    if (error) {
+      console.error("Supabase module pull error:", modKey, error);
+      if (!silent) alert("Erreur Supabase (" + modKey + ") : " + error.message);
+      return false;
+    }
+    if (data && data.data) {
+      applyModulePayload(modKey, data.data);
+      render();
+    }
+    return true;
+  } catch (err) {
+    console.error("Supabase module pull exception:", modKey, err);
+    return false;
+  }
+}
+
+async function pullStateFromSupabase(silent) {
+  if (!supaClient) initSupabaseClient();
+  if (!supaClient) {
+    if (!silent) alert("Configurez d'abord l'URL et la clé Publishable Supabase dans Paramètres.");
+    return false;
+  }
+  setSupaStatus("warn", "⏳ Chargement modules...");
+  try {
+    const { data, error } = await supaClient
+      .from("association_modules")
+      .select("module_key, data, updated_at, updated_by")
+      .eq("space_id", supaConfig.recordId || "petit_escargot_main");
+    if (error) {
+      console.error("Supabase pull all error:", error);
+      setSupaStatus("err", "⚠️ Erreur lecture");
+      if (!silent) alert("Erreur Supabase : " + error.message);
+      return false;
+    }
+    if (Array.isArray(data) && data.length > 0) {
+      data.forEach(row => {
+        if (row && row.module_key && row.data) {
+          applyModulePayload(row.module_key, row.data);
+        }
+      });
+      render();
+      setSupaStatus("ok", "☁️ À jour (" + new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) + ")");
+    } else {
+      setSupaStatus("ok", "☁️ Connecté (modules vides)");
+    }
+    return true;
+  } catch (err) {
+    console.error("Supabase pull exception:", err);
+    setSupaStatus("err", "⚠️ Hors ligne");
+    if (!silent) alert("Impossible de joindre Supabase.");
+    return false;
+  }
+}
+
+async function manualSupabasePull() {
+  if (!supaConfig.url || !supaConfig.key) {
+    render();
+    return;
+  }
+  await pullStateFromSupabase(false);
+}
+
+function scheduleModuleSync(modKey) {
+  if (!modKey || !MODULE_DEFINITIONS[modKey]) return;
+  saveModuleLocal(modKey);
+  dirtyModules.add(modKey);
+  if (!supaConfig.url || !supaConfig.key || supaConfig.autoSync === false) return;
+  clearTimeout(moduleSyncTimers[modKey]);
+  moduleSyncTimers[modKey] = setTimeout(() => {
+    pushModuleToSupabase(modKey);
+  }, 700);
+}
+
+const PROFILES = {
+      presidente: { label: "Présidente (Céline Combre)", isAdminOrPres: true },
+      admin: { label: "Administrateur", isAdminOrPres: true },
+      bureau: { label: "Membre du bureau", isAdminOrPres: false },
+      ca: { label: "Membre du CA", isAdminOrPres: false },
+      coordinateur: { label: "Coordinateur", isAdminOrPres: false },
+      secretaire: { label: "Secrétaire", isAdminOrPres: false },
+      salarie: { label: "Salarié", isAdminOrPres: false },
+      famille: { label: "Parent / Membre usager", isAdminOrPres: false }
+    };
+
+    const TABS = [
+      { id: "dernieres_infos", icon: "📣", title: "Dernières infos", desc: "Infos de dernière minute par la Présidente, le Bureau et le CA, avec durée d'affichage définie à la rédaction.", accent: true },
+      { id: "rh", icon: "📋", title: "Ressources Humaines / Vie du salarié", desc: "Règlement intérieur, mutuelle, fiches de poste et grilles de compétences.", accent: false },
+      { id: "reunions", icon: "🗓️", title: "Vie de l'association / Réunions", desc: "Calendrier des prochaines réunions et comptes rendus d'AG.", accent: true },
+      { id: "familles", icon: "👨‍👩‍👧", title: "Espace Familles / Membres usagers", desc: "Alertes prioritaires, projets pédagogiques et documents à signer.", accent: false },
+      { id: "adherents", icon: "🐌", title: "Adhérents", desc: "Registre des membres, compétences et suivi des cotisations.", accent: true },
+      { id: "evenements", icon: "🎉", title: "Événements", desc: "Organisation des sorties, ateliers et temps forts de l'association.", accent: false },
+      { id: "tresorerie", icon: "💶", title: "Trésorerie", desc: "Suivi des recettes, dépenses et solde associatif.", accent: true },
+      { id: "courses", icon: "🛒", title: "Liste de courses", desc: "Besoins matériels et alimentaires avec impression dédiée.", accent: false },
+      { id: "travaux", icon: "🛠️", title: "Travaux", desc: "Entretien des locaux, priorités et suivi budgétaire des chantiers.", accent: true }
+    ];
+
+    const DEFAULT_PERMISSIONS = {
+      dernieres_infos: { presidente: true, admin: true, bureau: true, ca: true, coordinateur: true, secretaire: true, salarie: true, famille: true },
+      rh: { presidente: true, admin: true, bureau: true, ca: true, coordinateur: true, secretaire: false, salarie: true, famille: false },
+      reunions: { presidente: true, admin: true, coordinateur: true, secretaire: true, salarie: true, famille: true },
+      familles: { presidente: true, admin: true, coordinateur: true, secretaire: true, salarie: false, famille: true },
+      adherents: { presidente: true, admin: true, coordinateur: true, secretaire: true, salarie: false, famille: false },
+      evenements: { presidente: true, admin: true, coordinateur: true, secretaire: true, salarie: true, famille: true },
+      tresorerie: { presidente: true, admin: true, coordinateur: false, secretaire: true, salarie: false, famille: false },
+      courses: { presidente: true, admin: true, coordinateur: true, secretaire: true, salarie: true, famille: false },
+      travaux: { presidente: true, admin: true, coordinateur: true, secretaire: true, salarie: true, famille: false }
+    };
+
+    const defaultState = {
+      currentProfile: "presidente",
+      previewMember: false,
+      activeTab: "dashboard",
+      customLogo: "",
+      permissions: JSON.parse(JSON.stringify(DEFAULT_PERMISSIONS)),
+      rhDocs: [
+        { id: "rh1", category: "Règlement intérieur", title: "Règlement intérieur de la structure", note: "Version applicable à l'ensemble de l'équipe.", fileName: "", fileData: "", date: "2026-09-01" },
+        { id: "rh2", category: "Dispense mutuelle", title: "Attestation de refus / dispense mutuelle", note: "Formulaire annuel à compléter avec justificatif.", fileName: "", fileData: "", date: "2026-09-01" },
+        { id: "rh3", category: "Fiches de poste", title: "Fiches de poste — Emplois repères", note: "Référentiel des missions par emploi repère.", fileName: "", fileData: "", date: "2026-09-01" },
+        { id: "rh4", category: "Grilles de compétences", title: "Grille d'entretien professionnel annuel", note: "Support d'évaluation et d'évolution professionnelle.", fileName: "", fileData: "", date: "2026-09-01" }
+      ],
+      meetings: [
+        { id: "m1", type: "Conseil d'Administration", date: "2026-12-15", title: "Préparation du bilan de fin d'année", summary: "Ordre du jour : renouvellement des contrats, point trésorerie et travaux." }
+      ],
+      familyAlerts: [
+        { id: "fa1", deadline: "2026-12-18", title: "Renouvellement des contrats annuels", message: "Merci de déposer votre dossier complet signé avant la date limite indiquée." }
+      ],
+      familyDocs: [
+        { id: "fd1", group: "Documents généraux", title: "Projet pédagogique 2026-2027", mode: "readonly", content: "Projet éducatif et pédagogique de l'Association Petit Escargot : respect du rythme de chaque enfant, accueil bienveillant et coéducation avec les familles.", fileName: "", fileData: "" },
+        { id: "fd2", group: "Action requise des parents", title: "Règlement intérieur à signer", mode: "download", content: "Document à consulter, imprimer ou télécharger, signer et remettre à la direction.", fileName: "", fileData: "" }
+      ],
+      adherents: [
+        { id: "a1", name: "Administrateur", role: "Administrateur du site", address: "", job: "", paidDate: "", paidMode: "", competences: ["Membre du bureau", "Membre du CA", "Membre usager"] },
+        { id: "a2", name: "Céline Combre", role: "Présidente", address: "", job: "", paidDate: "", paidMode: "", competences: ["Membre du bureau", "Membre du CA", "Membre usager"] }
+      ],
+      events: [],
+      treasury: [],
+      shoppingDate: "",
+      shoppingItems: [],
+      works: [],
+      lastMinuteInfos: [
+        {
+          id: "info_init_1",
+          title: "Bienvenue dans Dernières infos",
+          author: "Céline Combre (Présidente)",
+          authorRole: "presidente",
+          createdAt: new Date().toISOString(),
+          commentDurationMinutes: 1440,
+          comments: [
+            {
+              id: "c_init_1",
+              author: "Céline Combre (Présidente)",
+              text: "Les commentaires publiés sur cette info restent visibles selon la durée choisie lors de leur rédaction.",
+              createdAt: new Date().toISOString(),
+              displayDurationMinutes: 1440
+            }
+          ]
+        }
+      ],
+      expiredCommentMode: "badge"
+    };
+
+    
+function loadState() {
+  const base = JSON.parse(JSON.stringify(defaultState));
+  // 1. Session preferences (local browser only)
+  try {
+    const sess = JSON.parse(localStorage.getItem(STORAGE_PREFIX + "session") || "{}");
+    if (sess.currentProfile) base.currentProfile = sess.currentProfile;
+    if (typeof sess.previewMember === "boolean") base.previewMember = sess.previewMember;
+    if (sess.activeTab) base.activeTab = sess.activeTab;
+  } catch (e) {}
+
+  // 2. Migrate legacy monolithic storage if present and modular keys not yet saved
+  let legacy = null;
+  try {
+    const rawLegacy = localStorage.getItem(LEGACY_STORAGE_KEY);
+    if (rawLegacy) legacy = JSON.parse(rawLegacy);
+  } catch (e) {}
+
+  Object.keys(MODULE_DEFINITIONS).forEach(modKey => {
+    const def = MODULE_DEFINITIONS[modKey];
+    let loadedMod = null;
+    try {
+      const rawMod = localStorage.getItem(STORAGE_PREFIX + modKey);
+      if (rawMod) loadedMod = JSON.parse(rawMod);
+    } catch (e) {}
+
+    def.keys.forEach(k => {
+      if (loadedMod && Object.prototype.hasOwnProperty.call(loadedMod, k)) {
+        base[k] = loadedMod[k];
+      } else if (legacy && Object.prototype.hasOwnProperty.call(legacy, k)) {
+        base[k] = legacy[k];
+      }
+    });
+  });
+
+  return base;
+}
+
+let state = loadState();
+let editingAdherentId = null;
+let editingWorkId = null;
+let resetArmed = false;
+let burgerOpen = false;
+
+function saveSessionLocal() {
+  try {
+    localStorage.setItem(STORAGE_PREFIX + "session", JSON.stringify({
+      currentProfile: state.currentProfile,
+      previewMember: state.previewMember,
+      activeTab: state.activeTab
+    }));
+  } catch (e) {}
+}
+
+function saveModule(modKey) {
+  saveSessionLocal();
+  if (modKey && MODULE_DEFINITIONS[modKey]) {
+    scheduleModuleSync(modKey);
+    return;
+  }
+  Object.keys(MODULE_DEFINITIONS).forEach(m => scheduleModuleSync(m));
+}
+
+function saveState() {
+  saveSessionLocal();
+  // Detect active tab module or sync modified modules independently
+  const tabToMod = {
+    dernieres_infos: "dernieres_infos",
+    rh: "rh",
+    reunions: "reunions",
+    familles: "familles",
+    adherents: "adherents",
+    evenements: "evenements",
+    tresorerie: "tresorerie",
+    courses: "courses",
+    travaux: "travaux",
+    matrice: "gouvernance",
+    parametres: "gouvernance"
+  };
+  const activeMod = tabToMod[state.activeTab];
+  if (activeMod) {
+    scheduleModuleSync(activeMod);
+  } else {
+    Object.keys(MODULE_DEFINITIONS).forEach(m => saveModuleLocal(m));
+  }
+}
+
+function effectiveProfile() {
+      if (state.previewMember) return "famille";
+      return state.currentProfile || "presidente";
+    }
+
+    function isValidator() {
+      if (state.previewMember) return false;
+      return state.currentProfile === "presidente" || state.currentProfile === "admin";
+    }
+
+    function canAccessTab(tabId) {
+      if (tabId === "dashboard") return true;
+      if (tabId === "parametres" || tabId === "matrice") return isValidator();
+      const p = effectiveProfile();
+      if (p === "presidente" || p === "admin") return true;
+      return !!(state.permissions[tabId] && state.permissions[tabId][p]);
+    }
+
+    function defaultSvgLogo() {
+      return `<svg viewBox="0 0 120 120" width="56" height="56" aria-hidden="true">
+        <circle cx="60" cy="60" r="44" fill="none" stroke="#c7a354" stroke-width="2.2"/>
+        <circle cx="60" cy="60" r="41" fill="none" stroke="#dcc07a" stroke-width="0.9"/>
+        <g fill="#7fa89b" opacity="0.9">
+          <ellipse cx="32" cy="34" rx="7" ry="4" transform="rotate(-35 32 34)"/>
+          <ellipse cx="24" cy="27" rx="6.5" ry="3.8" transform="rotate(-55 24 27)"/>
+          <ellipse cx="38" cy="25" rx="6.5" ry="3.8" transform="rotate(-15 38 25)"/>
+          <ellipse cx="26" cy="42" rx="6.5" ry="3.8" transform="rotate(-65 26 42)"/>
+          <path d="M40 44 Q28 34 20 20" fill="none" stroke="#6f9689" stroke-width="1.5"/>
+        </g>
+        <g fill="#7fa89b" opacity="0.9">
+          <ellipse cx="88" cy="86" rx="7" ry="4" transform="rotate(-35 88 86)"/>
+          <ellipse cx="96" cy="93" rx="6.5" ry="3.8" transform="rotate(-55 96 93)"/>
+          <ellipse cx="82" cy="95" rx="6.5" ry="3.8" transform="rotate(-15 82 95)"/>
+          <ellipse cx="94" cy="78" rx="6.5" ry="3.8" transform="rotate(-65 94 78)"/>
+          <path d="M80 76 Q92 86 100 100" fill="none" stroke="#6f9689" stroke-width="1.5"/>
+        </g>
+        <path d="M27 72 Q42 75 56 71 Q74 68 88 73 Q95 75 99 72" fill="none" stroke="#4f5659" stroke-width="3.2" stroke-linecap="round"/>
+        <path d="M77 71 C77 56, 56 50, 49 60 C44 67, 50 74, 58 72 C65 70, 66 61, 60 58" fill="none" stroke="#4f5659" stroke-width="3.2" stroke-linecap="round"/>
+        <path d="M84 71 Q86 56 93 57 Q98 58 96 66 Q94 71 88 71" fill="none" stroke="#4f5659" stroke-width="3" stroke-linecap="round"/>
+        <path d="M90 57 Q89 49 86 47" fill="none" stroke="#4f5659" stroke-width="2" stroke-linecap="round"/>
+        <path d="M93 57 Q94 49 97 47" fill="none" stroke="#4f5659" stroke-width="2" stroke-linecap="round"/>
+        <circle cx="92.5" cy="61.5" r="1.4" fill="#4f5659"/>
+        <path d="M91.5 65.5 Q94 67 96 65" fill="none" stroke="#4f5659" stroke-width="1.6" stroke-linecap="round"/>
+        <circle cx="58" cy="64" r="4.5" fill="#181b1c"/>
+        <circle cx="35" cy="68" r="2.6" fill="#78b833"/>
+        <circle cx="43" cy="66" r="2.6" fill="#f2c318"/>
+        <circle cx="50" cy="64" r="2.6" fill="#6d4cc9"/>
+        <circle cx="48" cy="54" r="2.6" fill="#78b833"/>
+        <circle cx="53" cy="47" r="2.6" fill="#f2c318"/>
+        <circle cx="61" cy="43" r="2.6" fill="#6d4cc9"/>
+      </svg>`;
+    }
+
+    function renderLogo() {
+      const box = document.getElementById("headerLogo");
+      if (state.customLogo) {
+        box.innerHTML = `<img src="${state.customLogo}" alt="Logo Association Petit Escargot" onerror="this.parentElement.innerHTML=defaultSvgLogo()">`;
+      } else {
+        box.innerHTML = defaultSvgLogo();
+      }
+    }
+
+    function esc(str) {
+      return String(str || "").replace(/[&<>"']/g, s => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[s]));
+    }
+
+    function openModal(title, html) {
+      document.getElementById("modalTitle").textContent = title;
+      document.getElementById("modalBody").innerHTML = html;
+      document.getElementById("docModal").classList.add("open");
+    }
+
+    function closeModal() {
+      document.getElementById("docModal").classList.remove("open");
+    }
+
+    function positionBurgerMenu() {
+      const menu = document.getElementById("burgerMenu");
+      const btn = document.getElementById("burgerBtn");
+      if (!menu || !btn) return;
+      const rect = btn.getBoundingClientRect();
+      const pad = 12;
+      const maxW = Math.min(290, window.innerWidth - pad * 2);
+      menu.style.width = maxW + "px";
+      const topPos = Math.min(window.innerHeight - 120, Math.max(12, rect.bottom + 8));
+      menu.style.top = topPos + "px";
+      const rightOffset = Math.max(pad, window.innerWidth - rect.right);
+      const clampedRight = Math.min(window.innerWidth - maxW - pad, rightOffset);
+      menu.style.right = Math.max(pad, clampedRight) + "px";
+      menu.style.left = "auto";
+      menu.style.maxHeight = Math.max(180, window.innerHeight - topPos - pad) + "px";
+    }
+
+    function toggleBurgerMenu(event) {
+      if (event) event.stopPropagation();
+      burgerOpen = !burgerOpen;
+      const menu = document.getElementById("burgerMenu");
+      const btn = document.getElementById("burgerBtn");
+      if (burgerOpen) positionBurgerMenu();
+      if (menu) menu.classList.toggle("open", burgerOpen);
+      if (btn) btn.setAttribute("aria-expanded", burgerOpen ? "true" : "false");
+    }
+
+    window.addEventListener("resize", function() {
+      if (burgerOpen) positionBurgerMenu();
+    });
+
+    document.addEventListener("click", function(e) {
+      if (!burgerOpen) return;
+      const wrap = document.querySelector(".burger-wrap");
+      if (wrap && !wrap.contains(e.target)) {
+        burgerOpen = false;
+        const menu = document.getElementById("burgerMenu");
+        const btn = document.getElementById("burgerBtn");
+        if (menu) menu.classList.remove("open");
+        if (btn) btn.setAttribute("aria-expanded", "false");
+      }
+    });
+
+    function changeProfile(val) {
+      state.currentProfile = val;
+      if (val !== "presidente" && val !== "admin") state.previewMember = false;
+      if (!canAccessTab(state.activeTab)) state.activeTab = "dashboard";
+      saveState();
+      render();
+    }
+
+    function togglePreview() {
+      if (state.currentProfile !== "presidente" && state.currentProfile !== "admin") return;
+      state.previewMember = !state.previewMember;
+      if (!canAccessTab(state.activeTab)) state.activeTab = "dashboard";
+      saveState();
+      render();
+    }
+
+    function goTab(tabId) {
+      burgerOpen = false;
+      if (!canAccessTab(tabId)) {
+        alert("Accès restreint : cet onglet nécessite la validation de Céline Combre (Présidente) ou de l'Administrateur.");
+        return;
+      }
+      state.activeTab = tabId;
+      saveSessionLocal();
+      render();
+      if (supaConfig.url && supaConfig.key && MODULE_DEFINITIONS[tabId]) {
+        pullModuleFromSupabase(tabId, true);
+      }
+    }
+
+    function renderBurgerMenu() {
+      const menu = document.getElementById("burgerMenu");
+      if (!menu) return;
+      let html = `<button type="button" role="menuitem" class="burger-item ${state.activeTab === "dashboard" ? "active" : ""}" onclick="goTab('dashboard')">🏠 Tableau de bord</button>`;
+      html += `<div class="burger-sep"></div>`;
+      TABS.forEach(t => {
+        const ok = canAccessTab(t.id);
+        const activeCls = state.activeTab === t.id ? "active" : "";
+        const lockedCls = ok ? "" : "locked-card";
+        html += `<button type="button" role="menuitem" class="burger-item ${activeCls} ${lockedCls}" onclick="goTab('${t.id}')">${t.icon} ${esc(t.title)}${ok ? "" : " 🔒"}</button>`;
+      });
+      if (isValidator()) {
+        html += `<div class="burger-sep"></div>`;
+        html += `<button type="button" role="menuitem" class="burger-item ${state.activeTab === "matrice" ? "active" : ""}" onclick="goTab('matrice')">🔐 Matrice des droits</button>`;
+        html += `<button type="button" role="menuitem" class="burger-item ${state.activeTab === "parametres" ? "active" : ""}" onclick="goTab('parametres')">⚙️ Paramètres</button>`;
+      }
+      menu.innerHTML = html;
+      menu.classList.toggle("open", burgerOpen);
+      if (burgerOpen) positionBurgerMenu();
+    }
+
+    function renderDashboard() {
+      return `<div class="dashboard-stack">
+        ${TABS.map(t => {
+          const ok = canAccessTab(t.id);
+          return `<div class="dash-card ${t.accent ? "accent-gold" : ""} ${ok ? "" : "locked-card"}" onclick="goTab('${t.id}')">
+            <div class="dash-card-main">
+              <div class="dash-icon">${t.icon}</div>
+              <div>
+                <h3>${esc(t.title)}</h3>
+                <p>${esc(t.desc)}</p>
+              </div>
+            </div>
+            <span class="pill ${ok ? "ok" : "locked"}">${ok ? "Accès autorisé" : "Validation requise"}</span>
+          </div>`;
+        }).join("")}
+      </div>`;
+    }
+
+    
+function deleteItem(collection, id) {
+      state[collection] = state[collection].filter(x => x.id !== id);
+      const modKey = KEY_TO_MODULE[collection];
+      saveModule(modKey);
+      render();
+    }
+
+    function downloadCsv(filename, rows) {
+      const csv = rows.map(r => r.map(v => `"${String(v || "").replace(/"/g, '""')}"`).join(";")).join("\n");
+      const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      a.click();
+    }
+
+    function bindDropzone(dzId, handler) {
+      const dz = document.getElementById(dzId);
+      if (!dz) return;
+      dz.addEventListener("dragover", e => { e.preventDefault(); dz.classList.add("dragover"); });
+      dz.addEventListener("dragleave", () => dz.classList.remove("dragover"));
+      dz.addEventListener("drop", e => {
+        e.preventDefault();
+        dz.classList.remove("dragover");
+        if (e.dataTransfer.files && e.dataTransfer.files[0]) handler(e.dataTransfer.files[0]);
+      });
+    }
+
+    function bindDragDrop() {
+      bindDropzone("rhDropzone", handleRhFile);
+      bindDropzone("trDropzone", handleTreasuryFile);
+    }
+
+    function render() {
+      renderLogo();
+      const sel = document.getElementById("profileSelect");
+      if (sel) sel.value = state.currentProfile;
+      const prevBtn = document.getElementById("previewToggleBtn");
+      if (prevBtn) {
+        const canPrev = state.currentProfile === "presidente" || state.currentProfile === "admin";
+        prevBtn.style.display = canPrev ? "" : "none";
+        prevBtn.textContent = state.previewMember ? "Aperçu adhérent : ON" : "Aperçu adhérent : OFF";
+      }
+      renderBurgerMenu();
+
+      const main = document.getElementById("mainContent");
+      if (!canAccessTab(state.activeTab)) state.activeTab = "dashboard";
+
+      switch (state.activeTab) {
+        case "dernieres_infos": main.innerHTML = renderDernieresInfos(); break;
+        case "rh": main.innerHTML = renderRH(); bindDragDrop(); break;
+        case "reunions": main.innerHTML = renderReunions(); break;
+        case "familles": main.innerHTML = renderFamilles(); break;
+        case "adherents": main.innerHTML = renderAdherents(); break;
+        case "evenements": main.innerHTML = renderEvenements(); break;
+        case "tresorerie": main.innerHTML = renderTresorerie(); bindDragDrop(); break;
+        case "courses": main.innerHTML = renderCourses(); break;
+        case "travaux": main.innerHTML = renderTravaux(); break;
+        case "matrice": main.innerHTML = renderMatrice(); break;
+        case "parametres": main.innerHTML = renderParametres(); break;
+        default: main.innerHTML = renderDashboard();
+      }
+    }
+
+    render();
+    initSupabaseClient();
+    if (supaConfig.url && supaConfig.key) {
+      pullStateFromSupabase(true);
+    }
