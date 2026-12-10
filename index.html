@@ -42,6 +42,7 @@
           <button type="button" class="secondary small" id="previewToggleBtn" onclick="togglePreview()">Aperçu adhérent : OFF</button>
           <span id="supaBadge" class="pill" style="cursor:pointer" onclick="manualSupabasePull()" title="État de la synchronisation Supabase (cliquer pour synchroniser)">☁️ Local</span>
           <button type="button" class="secondary small" onclick="manualSupabasePull()" title="Synchroniser / Actualiser">↻</button>
+          <button type="button" class="secondary small" id="logoutBtn" onclick="logoutSession()" title="Changer d'utilisateur / Se déconnecter">Déconnexion</button>
         </div>
       </div>
     </header>
@@ -61,6 +62,7 @@
   </div>
 
   <!-- Modules indépendants -->
+  <script src="modules/connexion.js"></script>
   <script src="modules/dernieres_infos.js"></script>
   <script src="modules/rh.js"></script>
   <script src="modules/reunions.js"></script>
