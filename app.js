@@ -3,7 +3,7 @@ const LEGACY_STORAGE_KEY = "petit_escargot_app_v1";
 const SUPA_CFG_KEY = "petit_escargot_supabase_cfg_v1";
 
 const MODULE_DEFINITIONS = {
-  dernieres_infos: { keys: ["lastMinuteInfos", "expiredCommentMode"], label: "Dernières Infos" },
+  dernieres_infos: { keys: ["lastMinuteInfos", "expiredCommentMode"], label: "Dernières infos et évènements à venir" },
   rh: { keys: ["rhDocs"], label: "Ressources Humaines" },
   reunions: { keys: ["meetings"], label: "Réunions" },
   familles: { keys: ["familyAlerts", "familyDocs"], label: "Espace Familles" },
@@ -242,7 +242,7 @@ const PROFILES = {
 };
 
 const TABS = [
-  { id: "dernieres_infos", icon: "📣", title: "Dernières Infos", desc: "Infos de dernière minute par la Présidente, le Bureau et le CA, avec durée d'affichage définie à la rédaction.", accent: true },
+  { id: "dernieres_infos", icon: "📣", title: "Dernières infos et évènements à venir", desc: "Infos de dernière minute par la Présidente, le Bureau et le CA, avec durée d'affichage définie à la rédaction.", accent: true },
   { id: "rh", icon: "📋", title: "Ressources Humaines / Vie du salarié", desc: "Règlement intérieur, mutuelle, fiches de poste et grilles de compétences.", accent: false },
   { id: "reunions", icon: "🗓️", title: "Vie de l'association / Réunions", desc: "Calendrier des prochaines réunions et comptes rendus d'AG.", accent: true },
   { id: "familles", icon: "👨‍👩‍👧", title: "Espace Familles / Membres usagers", desc: "Alertes prioritaires, projets pédagogiques et documents à signer.", accent: false },
@@ -313,7 +313,7 @@ const defaultState = {
   lastMinuteInfos: [
     {
       id: "info_init_1",
-      title: "Bienvenue dans Dernières Infos",
+      title: "Bienvenue dans Dernières infos et évènements à venir",
       author: "Céline Combre (Présidente)",
       authorRole: "presidente",
       createdAt: new Date().toISOString(),
@@ -707,6 +707,88 @@ function render() {
     main.innerHTML = `<div class="panel"><h3>Erreur d'affichage</h3><p>${esc(err && err.message ? err.message : String(err))}</p><button type="button" onclick="state.activeTab='dashboard';render();">Retour au tableau de bord</button></div>`;
   }
 }
+
+
+const SNAPSHOT_STORAGE_KEY = "petit_escargot_snapshots_v1";
+const SNAPSHOT_INTERVAL_MS = 3 * 60 * 1000;
+const SNAPSHOT_MAX_COUNT = 10;
+
+function getSnapshots() {
+  try {
+    const raw = localStorage.getItem(SNAPSHOT_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function createLocalSnapshot(reason) {
+  try {
+    const snapshots = getSnapshots();
+    const payload = {};
+    Object.keys(MODULE_DEFINITIONS).forEach(modKey => {
+      payload[modKey] = extractModulePayload(modKey);
+    });
+    const entry = {
+      id: "snap_" + Date.now(),
+      createdAt: new Date().toISOString(),
+      reason: reason || "auto",
+      profile: effectiveProfile(),
+      modules: payload
+    };
+    const next = [entry].concat(snapshots).slice(0, SNAPSHOT_MAX_COUNT);
+    localStorage.setItem(SNAPSHOT_STORAGE_KEY, JSON.stringify(next));
+    return entry;
+  } catch (e) {
+    console.warn("Snapshot local impossible (quota):", e);
+    return null;
+  }
+}
+
+function restoreSnapshot(snapshotId) {
+  const snapshots = getSnapshots();
+  const snap = snapshots.find(s => s.id === snapshotId);
+  if (!snap || !snap.modules) {
+    alert("Sauvegarde introuvable.");
+    return false;
+  }
+  if (!confirm("Restaurer la sauvegarde du " + new Date(snap.createdAt).toLocaleString("fr-FR") + " ?")) {
+    return false;
+  }
+  Object.keys(MODULE_DEFINITIONS).forEach(modKey => {
+    if (snap.modules[modKey]) {
+      applyModulePayload(modKey, snap.modules[modKey]);
+      dirtyModules.add(modKey);
+    }
+  });
+  saveSessionLocal();
+  render();
+  if (supaConfig.url && supaConfig.key && supaConfig.autoSync !== false) {
+    pushAllModulesToSupabase();
+  }
+  alert("Sauvegarde restaurée.");
+  return true;
+}
+
+function downloadSnapshotJson(snapshotId) {
+  const snapshots = getSnapshots();
+  const snap = snapshotId ? snapshots.find(s => s.id === snapshotId) : snapshots[0];
+  if (!snap) {
+    alert("Aucune sauvegarde disponible.");
+    return;
+  }
+  const blob = new Blob([JSON.stringify(snap, null, 2)], { type: "application/json;charset=utf-8;" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "petit-escargot-sauvegarde-" + snap.id + ".json";
+  a.click();
+}
+
+setInterval(function() {
+  if (!state || !state.isAuthenticated) return;
+  createLocalSnapshot("auto_3min");
+}, SNAPSHOT_INTERVAL_MS);
 
 render();
 initSupabaseClient();
