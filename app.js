@@ -21,12 +21,15 @@ Object.keys(MODULE_DEFINITIONS).forEach(modKey => {
 });
 
 const LOGO_BACKUP_KEY = "petit_escargot_logo_v1";
-const DEFAULT_SUPA_CONFIG = {
-  url: "",
-  key: "",
-  recordId: "petit_escargot_main",
-  autoSync: true
-};
+const DEFAULT_SUPA_CONFIG = Object.assign(
+  {
+    url: "",
+    key: "",
+    recordId: "petit_escargot_main",
+    autoSync: true
+  },
+  (typeof window !== "undefined" && window.PETIT_ESCARGOT_SUPABASE_CONFIG) ? window.PETIT_ESCARGOT_SUPABASE_CONFIG : {}
+);
 
 function loadSupaConfig() {
   const fallback = Object.assign({}, DEFAULT_SUPA_CONFIG);
@@ -156,6 +159,7 @@ async function pushModuleToSupabase(modKey) {
       }, { onConflict: "space_id,module_key" });
     if (error) {
       console.error("Supabase module push error:", modKey, error);
+      dirtyModules.add(modKey);
       setSupaStatus("err", "⚠️ Erreur Supabase (" + label + ")");
       return false;
     }
@@ -899,6 +903,11 @@ async function autoSyncFromSupabaseIfNeeded() {
   if (isSyncingFromCloud) return;
   isSyncingFromCloud = true;
   try {
+    if (dirtyModules.size > 0) {
+      for (const m of Array.from(dirtyModules)) {
+        await pushModuleToSupabase(m);
+      }
+    }
     await pullStateFromSupabase(true, false);
   } finally {
     isSyncingFromCloud = false;
