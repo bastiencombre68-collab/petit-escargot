@@ -12,7 +12,7 @@ const MODULE_DEFINITIONS = {
   tresorerie: { keys: ["treasury"], label: "Trésorerie" },
   courses: { keys: ["shoppingDate", "shoppingItems"], label: "Liste de courses" },
   travaux: { keys: ["works"], label: "Travaux" },
-  gouvernance: { keys: ["permissions", "customLogo", "profilePasswords"], label: "Droits, Mots de passe & Logo" }
+  gouvernance: { keys: ["permissions", "customLogo", "profilePasswords", "supaConfig"], label: "Droits, Mots de passe & Logo" }
 };
 
 const KEY_TO_MODULE = {};
@@ -20,14 +20,41 @@ Object.keys(MODULE_DEFINITIONS).forEach(modKey => {
   MODULE_DEFINITIONS[modKey].keys.forEach(k => { KEY_TO_MODULE[k] = modKey; });
 });
 
+const LOGO_BACKUP_KEY = "petit_escargot_logo_v1";
+
 function loadSupaConfig() {
+  const fallback = { url: "", key: "", recordId: "petit_escargot_main", autoSync: true };
   try {
     const raw = localStorage.getItem(SUPA_CFG_KEY);
-    if (!raw) return { url: "", key: "", recordId: "petit_escargot_main", autoSync: true };
-    return Object.assign({ url: "", key: "", recordId: "petit_escargot_main", autoSync: true }, JSON.parse(raw));
-  } catch (e) {
-    return { url: "", key: "", recordId: "petit_escargot_main", autoSync: true };
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && (parsed.url || parsed.key)) {
+        return Object.assign({}, fallback, parsed);
+      }
+    }
+    const rawMod = localStorage.getItem(STORAGE_PREFIX + "gouvernance");
+    if (rawMod) {
+      const mod = JSON.parse(rawMod);
+      if (mod && mod.supaConfig && (mod.supaConfig.url || mod.supaConfig.key)) {
+        localStorage.setItem(SUPA_CFG_KEY, JSON.stringify(mod.supaConfig));
+        return Object.assign({}, fallback, mod.supaConfig);
+      }
+    }
+  } catch (e) {}
+  return fallback;
+}
+
+function saveSupaConfig(cfg) {
+  const clean = Object.assign({ url: "", key: "", recordId: "petit_escargot_main", autoSync: true }, cfg || {});
+  supaConfig = clean;
+  try {
+    localStorage.setItem(SUPA_CFG_KEY, JSON.stringify(clean));
+  } catch (e) {}
+  if (typeof state === "object" && state) {
+    state.supaConfig = Object.assign({}, clean);
+    saveModuleLocal("gouvernance");
   }
+  initSupabaseClient();
 }
 
 let supaConfig = loadSupaConfig();
@@ -79,9 +106,19 @@ function applyModulePayload(modKey, payload) {
   if (!def || !payload) return;
   def.keys.forEach(k => {
     if (Object.prototype.hasOwnProperty.call(payload, k)) {
+      if (k === "customLogo" && !payload[k] && state.customLogo) {
+        return;
+      }
+      if (k === "supaConfig" && payload[k] && (payload[k].url || payload[k].key)) {
+        supaConfig = Object.assign({}, supaConfig, payload[k]);
+        try { localStorage.setItem(SUPA_CFG_KEY, JSON.stringify(supaConfig)); } catch (e) {}
+      }
       state[k] = payload[k];
     }
   });
+  if (state.customLogo) {
+    try { localStorage.setItem(LOGO_BACKUP_KEY, state.customLogo); } catch (e) {}
+  }
   saveModuleLocal(modKey);
 }
 
@@ -273,6 +310,7 @@ const defaultState = {
   previewMember: false,
   activeTab: "dashboard",
   customLogo: "",
+  supaConfig: { url: "", key: "", recordId: "petit_escargot_main", autoSync: true },
   profilePasswords: {
     presidente: "celine2026",
     admin: "admin2026",
@@ -380,6 +418,15 @@ function loadState() {
     });
   });
 
+  if (!base.customLogo) {
+    try {
+      const logoBak = localStorage.getItem(LOGO_BACKUP_KEY);
+      if (logoBak) base.customLogo = logoBak;
+    } catch (e) {}
+  }
+  if ((!base.supaConfig || (!base.supaConfig.url && !base.supaConfig.key)) && supaConfig && (supaConfig.url || supaConfig.key)) {
+    base.supaConfig = Object.assign({}, supaConfig);
+  }
   try {
     const params = new URLSearchParams(window.location.search);
     const urlProf = (params.get("profil") || "").trim().toLowerCase();
@@ -473,6 +520,7 @@ function renderLogo() {
   const box = document.getElementById("headerLogo");
   if (!box) return;
   if (state.customLogo) {
+    try { localStorage.setItem(LOGO_BACKUP_KEY, state.customLogo); } catch (e) {}
     box.innerHTML = `<img src="${state.customLogo}" alt="Logo Association Petit Escargot" onerror="this.parentElement.innerHTML=defaultSvgLogo()">`;
   } else {
     box.innerHTML = defaultSvgLogo();
