@@ -21,9 +21,15 @@ Object.keys(MODULE_DEFINITIONS).forEach(modKey => {
 });
 
 const LOGO_BACKUP_KEY = "petit_escargot_logo_v1";
+const DEFAULT_SUPA_CONFIG = {
+  url: "",
+  key: "",
+  recordId: "petit_escargot_main",
+  autoSync: true
+};
 
 function loadSupaConfig() {
-  const fallback = { url: "", key: "", recordId: "petit_escargot_main", autoSync: true };
+  const fallback = Object.assign({}, DEFAULT_SUPA_CONFIG);
   try {
     const raw = localStorage.getItem(SUPA_CFG_KEY);
     if (raw) {
@@ -838,8 +844,91 @@ setInterval(function() {
   createLocalSnapshot("auto_3min");
 }, SNAPSHOT_INTERVAL_MS);
 
+const SUPABASE_AUTO_PULL_INTERVAL_MS = 20000;
+let supaRealtimeChannel = null;
+let isSyncingFromCloud = false;
+
+function startSupabaseRealtimeSync() {
+  if (!supaClient || typeof supaClient.channel !== "function") return;
+  try {
+    if (supaRealtimeChannel && typeof supaClient.removeChannel === "function") {
+      supaClient.removeChannel(supaRealtimeChannel);
+    }
+    const spaceId = supaConfig.recordId || "petit_escargot_main";
+    supaRealtimeChannel = supaClient
+      .channel("assoc_modules_" + spaceId)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "association_modules",
+          filter: "space_id=eq." + spaceId
+        },
+        function(payload) {
+          const row = payload && (payload.new || payload.record);
+          if (!row || !row.module_key || !row.data) return;
+          if (dirtyModules.has(row.module_key)) return;
+          isSyncingFromCloud = true;
+          try {
+            applyModulePayload(row.module_key, row.data);
+            render();
+            setSupaStatus("ok", "☁️ Synchro temps réel (" + new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) + ")");
+          } finally {
+            isSyncingFromCloud = false;
+          }
+        }
+      )
+      .subscribe();
+  } catch (e) {
+    console.warn("Realtime Supabase indisponible, repli sur synchronisation périodique:", e);
+  }
+}
+
+async function autoSyncFromSupabaseIfNeeded() {
+  if (!supaConfig || !supaConfig.url || !supaConfig.key) return;
+  if (supaConfig.autoSync === false) return;
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    setSupaStatus("err", "⚠️ Hors ligne");
+    return;
+  }
+  if (!supaClient) {
+    initSupabaseClient();
+    startSupabaseRealtimeSync();
+  }
+  if (isSyncingFromCloud) return;
+  isSyncingFromCloud = true;
+  try {
+    await pullStateFromSupabase(true, false);
+  } finally {
+    isSyncingFromCloud = false;
+  }
+}
+
+setInterval(function() {
+  if (!state || !state.isAuthenticated) return;
+  autoSyncFromSupabaseIfNeeded();
+}, SUPABASE_AUTO_PULL_INTERVAL_MS);
+
+if (typeof document !== "undefined" && document.addEventListener) {
+  document.addEventListener("visibilitychange", function() {
+    if (document.visibilityState === "visible" && state && state.isAuthenticated) {
+      autoSyncFromSupabaseIfNeeded();
+    }
+  });
+}
+
+if (typeof window !== "undefined" && window.addEventListener) {
+  window.addEventListener("online", function() {
+    if (state && state.isAuthenticated) {
+      autoSyncFromSupabaseIfNeeded();
+    }
+  });
+}
+
 render();
 initSupabaseClient();
 if (supaConfig.url && supaConfig.key) {
+  startSupabaseRealtimeSync();
   pullStateFromSupabase(true, false);
 }
