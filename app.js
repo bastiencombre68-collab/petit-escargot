@@ -23,8 +23,8 @@ Object.keys(MODULE_DEFINITIONS).forEach(modKey => {
 const LOGO_BACKUP_KEY = "petit_escargot_logo_v1";
 const DEFAULT_SUPA_CONFIG = Object.assign(
   {
-    url: "",
-    key: "",
+    url: "https://nocthfogqrnxikmrkwwf.supabase.co",
+    key: "sb_publishable_DdpHV6yvxvbVs5aZ8u-UTA_EyzJ5HgL",
     recordId: "petit_escargot_main",
     autoSync: true
   },
@@ -129,6 +129,19 @@ function applyModulePayload(modKey, payload) {
     try { localStorage.setItem(LOGO_BACKUP_KEY, state.customLogo); } catch (e) {}
   }
   saveModuleLocal(modKey);
+}
+
+function setCustomLogoAndSync(dataUrl) {
+  state.customLogo = dataUrl || "";
+  if (state.customLogo) {
+    try { localStorage.setItem(LOGO_BACKUP_KEY, state.customLogo); } catch (e) {}
+  }
+  dirtyModules.add("gouvernance");
+  saveModule("gouvernance");
+  render();
+  if (supaConfig && supaConfig.url && supaConfig.key) {
+    pushModuleToSupabase("gouvernance");
+  }
 }
 
 function saveModuleLocal(modKey) {
@@ -243,6 +256,12 @@ async function pullStateFromSupabase(silent, forceOverwrite) {
           applyModulePayload(row.module_key, row.data);
         }
       });
+      if (!state.customLogo) {
+        try {
+          const bak = localStorage.getItem(LOGO_BACKUP_KEY);
+          if (bak) state.customLogo = bak;
+        } catch (e) {}
+      }
       render();
       setSupaStatus("ok", "☁️ À jour (" + new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) + ")");
     } else {
@@ -655,12 +674,12 @@ function renderBurgerMenu() {
 }
 
 function renderDashboard() {
-  return `<div class="dashboard-stack">
+  return `<div class="dashboard-stack" data-ui-version="v7">
     ${TABS.map(t => {
       const ok = canAccessTab(t.id);
       return `<div class="dash-card ${t.accent ? "accent-gold" : ""} ${ok ? "" : "locked-card"}" onclick="goTab('${t.id}')">
         <div class="dash-card-main">
-          <div class="dash-icon">${t.icon}</div>
+          <div class="dash-icon" aria-hidden="true">${t.icon}</div>
           <div>
             <h3>${esc(t.title)}</h3>
             <p>${esc(t.desc)}</p>
