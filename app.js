@@ -1372,7 +1372,8 @@ function canEditAssocDocs() {
   if (state.previewMember) return false;
   const authRole = state.authenticatedRole || state.currentProfile;
   const activeProf = effectiveProfile();
-  return (authRole === "presidente" || authRole === "secretaire") && (activeProf === "presidente" || activeProf === "secretaire");
+  const allowedRoles = ["presidente", "secretaire", "admin"];
+  return allowedRoles.includes(authRole) && allowedRoles.includes(activeProf);
 }
 
 function getAssocDocsList() {
@@ -1461,7 +1462,7 @@ function renderAssocDocsListOnly() {
 
 function deleteAssocDoc(id) {
   if (!canEditAssocDocs()) {
-    alert("Seules la Présidente et la Secrétaire peuvent supprimer des documents dans Vie de l'association.");
+    alert("Seules la Présidente, la Secrétaire et l'Administrateur peuvent supprimer des documents dans Vie de l'association.");
     return;
   }
   deleteItem("meetings", id);
@@ -1484,7 +1485,7 @@ function handleAssocDocFile(file) {
 
 function addAssocDoc() {
   if (!canEditAssocDocs()) {
-    alert("Seules la Présidente et la Secrétaire peuvent ajouter des documents dans Vie de l'association.");
+    alert("Seules la Présidente, la Secrétaire et l'Administrateur peuvent ajouter des documents dans Vie de l'association.");
     return;
   }
   const catEl = document.getElementById("assocCategory");
@@ -1565,7 +1566,7 @@ function renderAssocDocsView() {
   const formHtml = canEdit
     ? `<div class="panel" id="assocForm" data-assoc-form="1">
     <h2 style="margin-top:0;">🗓️ Vie de l'association — Dépôt de documents</h2>
-    <p style="opacity:.85;margin-top:4px;">Déposez et classez les documents officiels de l'association. Modification réservée à la <strong>Présidente</strong> et à la <strong>Secrétaire</strong> ; consultation selon la matrice des droits.</p>
+    <p style="opacity:.85;margin-top:4px;">Déposez et classez les documents officiels de l'association. Modification réservée à la <strong>Présidente</strong>, à la <strong>Secrétaire</strong> et à l'<strong>Administrateur</strong> ; consultation selon la matrice des droits.</p>
 
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:14px;">
       <div>
@@ -1601,7 +1602,7 @@ function renderAssocDocsView() {
   </div>`
     : `<div class="panel">
     <h2 style="margin-top:0;">🗓️ Vie de l'association — Documents</h2>
-    <p style="opacity:.85;margin-top:4px;">🔒 Lecture seule : seuls les profils <strong>Présidente</strong> et <strong>Secrétaire</strong> peuvent ajouter ou supprimer des documents dans ce dossier.</p>
+    <p style="opacity:.85;margin-top:4px;">🔒 Lecture seule : seuls les profils <strong>Présidente</strong>, <strong>Secrétaire</strong> et <strong>Administrateur</strong> peuvent ajouter ou supprimer des documents dans ce dossier.</p>
   </div>`;
 
   return `${formHtml}
