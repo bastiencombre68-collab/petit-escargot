@@ -1710,56 +1710,54 @@ render = function() {
   }
 };
 
-// Coordonnées complémentaires du registre des adhérents.
-function renderContactsAdherents() {
+
+// Champs intégrés au formulaire Adhérents, entre Profession et Date de paiement.
+function integrerCoordonneesAdherent() {
   if (!state || !state.isAuthenticated || state.activeTab !== "adherents") return;
   const main = document.getElementById("mainContent");
-  if (!main || document.getElementById("adherentContactsPanel")) return;
-  const panel = document.createElement("section");
-  panel.id = "adherentContactsPanel";
-  panel.className = "panel";
-  const members = Array.isArray(state.adherents) ? state.adherents : [];
-  panel.innerHTML = `<h3>📞 Téléphone et adresse e-mail des adhérents</h3>
-    <p>Choisissez un adhérent pour enregistrer ou modifier ses coordonnées.</p>
-    <label for="contactAdherentSelect">Adhérent</label>
-    <select id="contactAdherentSelect" style="width:100%;margin:6px 0 12px;">
-      ${members.map(a => `<option value="${esc(a.id)}">${esc(a.name || "Sans nom")}</option>`).join("")}
-    </select>
-    <label for="contactAdherentPhone">Numéro de téléphone</label>
-    <input id="contactAdherentPhone" type="tel" autocomplete="tel" placeholder="Téléphone" style="width:100%;margin:6px 0 12px;">
-    <label for="contactAdherentEmail">Adresse e-mail</label>
-    <input id="contactAdherentEmail" type="email" autocomplete="email" placeholder="adresse@exemple.fr" style="width:100%;margin:6px 0 12px;">
-    <button type="button" id="contactAdherentSave">Enregistrer les coordonnées</button>
-    <div id="contactAdherentList" style="margin-top:12px;"></div>`;
-  main.prepend(panel);
-  const select = panel.querySelector("#contactAdherentSelect");
-  const phone = panel.querySelector("#contactAdherentPhone");
-  const email = panel.querySelector("#contactAdherentEmail");
-  const list = panel.querySelector("#contactAdherentList");
-  function refresh() {
-    const a = members.find(m => String(m.id) === select.value);
-    phone.value = a ? (a.phone || "") : "";
-    email.value = a ? (a.email || "") : "";
-    list.innerHTML = members.map(m => `<p><strong>${esc(m.name || "Sans nom")}</strong> :
-      ${esc(m.phone || "Téléphone non renseigné")} | ${esc(m.email || "E-mail non renseigné")}</p>`).join("");
+  if (!main || main.querySelector("#adherentTelephone")) return;
+  const controls = Array.from(main.querySelectorAll("label, input, select"));
+  const profession = controls.find(el => /profession/i.test((el.textContent || "") + " " + (el.placeholder || "") + " " + (el.id || "")));
+  const date = controls.find(el => /date.*(paiement|cotisation)|paidDate/i.test((el.textContent || "") + " " + (el.placeholder || "") + " " + (el.id || "")));
+  if (!profession || !date) return;
+  // Insérer immédiatement avant le groupe « Date de paiement ».
+  const target = date.tagName === "LABEL" ? date : (date.closest("label") || date);
+  const wrap = document.createElement("div");
+  wrap.id = "coordonneesAdherentForm";
+  wrap.innerHTML = `<label for="adherentTelephone">Numéro de téléphone</label>
+    <input id="adherentTelephone" name="telephone" type="tel" autocomplete="tel" style="width:100%;margin:6px 0 12px;">
+    <label for="adherentEmail">Adresse e-mail</label>
+    <input id="adherentEmail" name="email" type="email" autocomplete="email" style="width:100%;margin:6px 0 12px;">`;
+  target.parentNode.insertBefore(wrap, target);
+  const member = state.adherents.find(a => a.id === editingAdherentId);
+  if (member) {
+    wrap.querySelector("#adherentTelephone").value = member.phone || "";
+    wrap.querySelector("#adherentEmail").value = member.email || "";
   }
-  select.addEventListener("change", refresh);
-  panel.querySelector("#contactAdherentSave").addEventListener("click", () => {
-    const a = members.find(m => String(m.id) === select.value);
-    if (!a) return;
-    if (email.value.trim() && !email.checkValidity()) {
-      email.reportValidity();
-      return;
-    }
-    a.phone = phone.value.trim();
-    a.email = email.value.trim();
-    saveModule("adherents");
-    refresh();
-  });
-  refresh();
 }
-const _renderAvantContactsAdherents = render;
+// Intercepter l'enregistrement du formulaire afin de conserver les deux champs.
+document.addEventListener("click", function(event) {
+  const button = event.target.closest && event.target.closest("button");
+  const wrap = document.getElementById("coordonneesAdherentForm");
+  if (!button || !wrap || !state || state.activeTab !== "adherents") return;
+  if (!/enregistrer|ajouter|modifier|valider/i.test(button.textContent || "")) return;
+  const phone = wrap.querySelector("#adherentTelephone").value.trim();
+  const emailEl = wrap.querySelector("#adherentEmail");
+  if (emailEl.value && !emailEl.checkValidity()) return;
+  const email = emailEl.value.trim();
+  const editingId = editingAdherentId;
+  const existingIds = new Set(state.adherents.map(a => a.id));
+  setTimeout(function() {
+    const member = state.adherents.find(a => a.id === editingId) ||
+      state.adherents.find(a => !existingIds.has(a.id));
+    if (!member) return;
+    member.phone = phone;
+    member.email = email;
+    saveModule("adherents");
+  }, 0);
+}, true);
+const _renderAvantChampsAdherents = render;
 render = function() {
-  _renderAvantContactsAdherents();
-  renderContactsAdherents();
+  _renderAvantChampsAdherents();
+  integrerCoordonneesAdherent();
 };
