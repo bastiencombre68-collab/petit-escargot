@@ -1354,3 +1354,261 @@ render = function() {
   normalizeMeetingTypeDropdown();
   fixVisibleFrenchTypos();
 };
+
+
+const DEFAULT_ASSOC_CATEGORIES = [
+  "AG",
+  "AG extraordinaire",
+  "Conseil d'administration",
+  "Bureau",
+  "Règlement intérieur",
+  "Statuts",
+  "Bilans comptables",
+  "Autre"
+];
+
+function getAssocDocsList() {
+  if (!state) return [];
+  if (!Array.isArray(state.meetings)) state.meetings = [];
+  return state.meetings;
+}
+
+function handleAssocDocFile(file) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    window.__pendingAssocDocFile = {
+      name: file.name || "document",
+      data: e && e.target ? e.target.result : ""
+    };
+    const lbl = document.getElementById("assocFileLabel");
+    if (lbl) lbl.textContent = "Fichier prêt : " + window.__pendingAssocDocFile.name;
+    saveAssocDraft();
+  };
+  reader.readAsDataURL(file);
+}
+
+function addAssocDoc() {
+  const catEl = document.getElementById("assocCategory");
+  const titleEl = document.getElementById("assocTitle");
+  const noteEl = document.getElementById("assocNote");
+  const dateEl = document.getElementById("assocDate");
+  const fileInput = document.getElementById("assocFileInput");
+
+  const category = (catEl ? catEl.value : "AG") || "AG";
+  const title = (titleEl ? titleEl.value : "").trim();
+  const note = (noteEl ? noteEl.value : "").trim();
+  const date = (dateEl && dateEl.value) ? dateEl.value : new Date().toISOString().slice(0, 10);
+
+  if (!title) {
+    alert("Veuillez saisir un titre pour le document.");
+    return;
+  }
+
+  const finalize = function(fileName, fileData) {
+    const docs = getAssocDocsList();
+    docs.unshift({
+      id: "ad_" + Date.now(),
+      type: category,
+      category: category,
+      date: date,
+      title: title,
+      summary: note,
+      note: note,
+      fileName: fileName || "",
+      fileData: fileData || ""
+    });
+    window.__pendingAssocDocFile = null;
+    clearAssocDraft();
+    saveModule("reunions");
+    render();
+  };
+
+  if (window.__pendingAssocDocFile && window.__pendingAssocDocFile.data) {
+    finalize(window.__pendingAssocDocFile.name, window.__pendingAssocDocFile.data);
+    return;
+  }
+  const f = fileInput && fileInput.files && fileInput.files[0] ? fileInput.files[0] : null;
+  if (f) {
+    const reader = new FileReader();
+    reader.onload = function(e) {
+      finalize(f.name || "document", e && e.target ? e.target.result : "");
+    };
+    reader.readAsDataURL(f);
+  } else {
+    finalize("", "");
+  }
+}
+
+function openAssocDoc(id) {
+  const doc = getAssocDocsList().find(d => d.id === id);
+  if (!doc) return;
+  let body = `<p><strong>Catégorie :</strong> ${esc(doc.category || doc.type || "Autre")}</p>`;
+  body += `<p><strong>Date :</strong> ${esc(doc.date || "")}</p>`;
+  if (doc.note || doc.summary) {
+    body += `<p>${esc(doc.note || doc.summary)}</p>`;
+  }
+  if (doc.fileData) {
+    body += `<div style="margin-top:12px;"><a href="${doc.fileData}" download="${esc(doc.fileName || doc.title)}" class="btn" style="display:inline-block;padding:8px 14px;border-radius:8px;background:#c7a354;color:#181b1c;text-decoration:none;font-weight:600;">⬇️ Télécharger ${esc(doc.fileName || "le document")}</a></div>`;
+  }
+  openModal(doc.title || "Document", body);
+}
+
+function renderAssocDocsView() {
+  const docs = getAssocDocsList();
+  const optionsHtml = DEFAULT_ASSOC_CATEGORIES
+    .map(c => `<option value="${esc(c)}">${esc(c)}</option>`)
+    .join("");
+
+  const listHtml = docs.length === 0
+    ? `<p style="opacity:.75;">Aucun document déposé pour le moment.</p>`
+    : docs.map(d => {
+        const cat = d.category || d.type || "Autre";
+        const desc = d.note || d.summary || "";
+        const hasFile = !!d.fileData;
+        return `<div class="panel" style="margin-top:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+          <div style="flex:1;min-width:220px;">
+            <span class="pill ok" style="margin-bottom:6px;display:inline-block;">${esc(cat)}</span>
+            <h4 style="margin:4px 0;">${esc(d.title || "Document sans titre")}</h4>
+            <p style="margin:4px 0;font-size:0.9rem;opacity:.85;">${esc(d.date || "")}${desc ? " — " + esc(desc) : ""}</p>
+            ${hasFile ? `<p style="margin:4px 0;font-size:0.85rem;">📎 ${esc(d.fileName || "Pièce jointe")}</p>` : ""}
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            ${hasFile ? `<a href="${d.fileData}" download="${esc(d.fileName || d.title)}" style="padding:6px 10px;border-radius:6px;border:1px solid #c7a354;text-decoration:none;color:inherit;font-size:0.85rem;">⬇️ Télécharger</a>` : ""}
+            <button type="button" onclick="openAssocDoc('${esc(d.id)}')">👁️ Voir</button>
+            <button type="button" onclick="deleteItem('meetings','${esc(d.id)}')">🗑️ Supprimer</button>
+          </div>
+        </div>`;
+      }).join("");
+
+  return `<div class="panel" id="assocForm" data-assoc-form="1">
+    <h2 style="margin-top:0;">🗓️ Vie de l'association — Dépôt de documents</h2>
+    <p style="opacity:.85;margin-top:4px;">Déposez et classez les documents officiels de l'association (AG, AG extraordinaire, Conseil d'administration, Bureau, Règlement intérieur, Statuts, Bilans comptables, Autre).</p>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:14px;">
+      <div>
+        <label for="assocCategory" style="display:block;font-weight:600;margin-bottom:4px;">Catégorie</label>
+        <select id="assocCategory" name="assocCategory" style="width:100%;padding:8px;border-radius:8px;">
+          ${optionsHtml}
+        </select>
+      </div>
+      <div>
+        <label for="assocDate" style="display:block;font-weight:600;margin-bottom:4px;">Date</label>
+        <input id="assocDate" name="assocDate" type="date" value="${new Date().toISOString().slice(0, 10)}" style="width:100%;padding:8px;border-radius:8px;">
+      </div>
+    </div>
+
+    <div style="margin-top:10px;">
+      <label for="assocTitle" style="display:block;font-weight:600;margin-bottom:4px;">Titre du document</label>
+      <input id="assocTitle" name="assocTitle" type="text" placeholder="Ex. Compte rendu AG 2026" style="width:100%;padding:8px;border-radius:8px;">
+    </div>
+
+    <div style="margin-top:10px;">
+      <label for="assocNote" style="display:block;font-weight:600;margin-bottom:4px;">Note / Résumé (optionnel)</label>
+      <textarea id="assocNote" name="assocNote" rows="3" placeholder="Précisions ou ordre du jour..." style="width:100%;padding:8px;border-radius:8px;"></textarea>
+    </div>
+
+    <div id="assocDropzone" class="dropzone" style="margin-top:12px;padding:14px;border:2px dashed #c7a354;border-radius:10px;text-align:center;">
+      <p style="margin:0 0 8px 0;" id="assocFileLabel">Glissez un fichier ici ou sélectionnez-le :</p>
+      <input id="assocFileInput" name="assocFileInput" type="file" onchange="if(this.files&&this.files[0])handleAssocDocFile(this.files[0]);">
+    </div>
+
+    <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap;">
+      <button type="button" onclick="addAssocDoc()" style="padding:10px 16px;border-radius:8px;background:#c7a354;color:#181b1c;border:none;font-weight:600;cursor:pointer;">➕ Ajouter le document</button>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-top:14px;">
+    <h3 style="margin-top:0;">Documents déposés (${docs.length})</h3>
+    ${listHtml}
+  </div>`;
+}
+
+// Brouillon automatique pour le formulaire Vie de l'association (évite tout effacement pendant la saisie)
+const ASSOC_DRAFT_KEY = "petit_escargot_assoc_draft_v1";
+window.__assocDraftActive = false;
+
+function isAssocFormField(el) {
+  if (!el || !el.closest) return false;
+  if (el.closest("#assocForm, [data-assoc-form]")) return true;
+  const id = (el.id || "").toLowerCase();
+  return id.startsWith("assoc");
+}
+
+function saveAssocDraft() {
+  try {
+    const cat = document.getElementById("assocCategory");
+    const date = document.getElementById("assocDate");
+    const title = document.getElementById("assocTitle");
+    const note = document.getElementById("assocNote");
+    if (!cat && !title && !note) return;
+    const hasContent = !!((title && title.value.trim()) || (note && note.value.trim()) || (window.__pendingAssocDocFile && window.__pendingAssocDocFile.data));
+    if (!hasContent) {
+      window.__assocDraftActive = false;
+      sessionStorage.removeItem(ASSOC_DRAFT_KEY);
+      return;
+    }
+    window.__assocDraftActive = true;
+    sessionStorage.setItem(ASSOC_DRAFT_KEY, JSON.stringify({
+      category: cat ? cat.value : "AG",
+      date: date ? date.value : "",
+      title: title ? title.value : "",
+      note: note ? note.value : ""
+    }));
+  } catch (e) {}
+}
+
+function restoreAssocDraft() {
+  try {
+    const raw = sessionStorage.getItem(ASSOC_DRAFT_KEY);
+    if (!raw) return;
+    const d = JSON.parse(raw);
+    const cat = document.getElementById("assocCategory");
+    const date = document.getElementById("assocDate");
+    const title = document.getElementById("assocTitle");
+    const note = document.getElementById("assocNote");
+    if (cat && d.category) cat.value = d.category;
+    if (date && d.date) date.value = d.date;
+    if (title && d.title && !title.value) title.value = d.title;
+    if (note && d.note && !note.value) note.value = d.note;
+    if (window.__pendingAssocDocFile && window.__pendingAssocDocFile.name) {
+      const lbl = document.getElementById("assocFileLabel");
+      if (lbl) lbl.textContent = "Fichier prêt : " + window.__pendingAssocDocFile.name;
+    }
+    window.__assocDraftActive = true;
+  } catch (e) {}
+}
+
+function clearAssocDraft() {
+  window.__assocDraftActive = false;
+  try { sessionStorage.removeItem(ASSOC_DRAFT_KEY); } catch (e) {}
+}
+
+const _v14IsUserEditingForm = isUserEditingForm;
+isUserEditingForm = function() {
+  if (window.__assocDraftActive) return true;
+  return _v14IsUserEditingForm();
+};
+
+if (typeof document !== "undefined" && document.addEventListener) {
+  document.addEventListener("input", function(e) {
+    if (isAssocFormField(e.target)) saveAssocDraft();
+  }, true);
+  document.addEventListener("change", function(e) {
+    if (isAssocFormField(e.target)) saveAssocDraft();
+  }, true);
+}
+
+// Replace the reunions tab rendering with our document-deposit interface
+renderReunions = function() {
+  return renderAssocDocsView();
+};
+
+const _v14Render = render;
+render = function() {
+  _v14Render();
+  if (state && state.activeTab === "reunions") {
+    bindDropzone("assocDropzone", handleAssocDocFile);
+    restoreAssocDraft();
+  }
+};
