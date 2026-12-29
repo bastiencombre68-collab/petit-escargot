@@ -1711,126 +1711,126 @@ render = function() {
 };
 
 
-// Champs intégrés au formulaire Adhérents, entre Profession et Date de paiement.
-function integrerCoordonneesAdherent() {
-  if (!state || !state.isAuthenticated || state.activeTab !== "adherents") return;
+// Champs de coordonnées alignés sur la grille existante.
+function completerFormulaireAdherents() {
+  if (!state.isAuthenticated || state.activeTab !== "adherents") return;
   const main = document.getElementById("mainContent");
   if (!main || main.querySelector("#adherentTelephone")) return;
-  const controls = Array.from(main.querySelectorAll("label, input, select"));
-  const profession = controls.find(el => /profession/i.test((el.textContent || "") + " " + (el.placeholder || "") + " " + (el.id || "")));
-  const date = controls.find(el => /date.*(paiement|cotisation)|paidDate/i.test((el.textContent || "") + " " + (el.placeholder || "") + " " + (el.id || "")));
-  if (!profession || !date) return;
-  // Insérer immédiatement avant le groupe « Date de paiement ».
-  const target = date.tagName === "LABEL" ? date : (date.closest("label") || date);
-  const wrap = document.createElement("div");
-  wrap.id = "coordonneesAdherentForm";
-  wrap.innerHTML = `<label for="adherentTelephone">Numéro de téléphone</label>
-    <input id="adherentTelephone" name="telephone" type="tel" autocomplete="tel" style="width:100%;margin:6px 0 12px;">
-    <label for="adherentEmail">Adresse e-mail</label>
-    <input id="adherentEmail" name="email" type="email" autocomplete="email" style="width:100%;margin:6px 0 12px;">`;
-  target.parentNode.insertBefore(wrap, target);
-  // Reprendre la présentation des champs existants.
-  const modelInput = main.querySelector('input[id*="job" i], input[id*="profession" i]') ||
-    main.querySelector('input:not([type="checkbox"]):not([type="hidden"])');
-  const modelLabel = modelInput && (main.querySelector(`label[for="${modelInput.id}"]`) || modelInput.previousElementSibling);
-  const inputs = wrap.querySelectorAll("input");
-  inputs.forEach(input => {
-    if (modelInput) {
-      input.className = modelInput.className;
-      input.style.cssText = modelInput.style.cssText;
-    }
-  });
-  wrap.querySelectorAll("label").forEach(label => {
-    if (modelLabel && modelLabel.tagName === "LABEL") {
-      label.className = modelLabel.className;
-      label.style.cssText = modelLabel.style.cssText;
-    }
-  });
-  wrap.querySelectorAll("input").forEach(input => input.addEventListener("change", () => {
-    const active = state.adherents.find(a => a.id === editingAdherentId);
-    if (!active) return;
-    active.phone = wrap.querySelector("#adherentTelephone").value.trim();
-    active.email = wrap.querySelector("#adherentEmail").value.trim();
-    saveModule("adherents");
-  }));
+  const labels = Array.from(main.querySelectorAll("label"));
+  const profLabel = labels.find(l => /^profession$/i.test(l.textContent.trim()));
+  if (!profLabel) return;
+  const cell = profLabel.parentElement;
+  if (!cell || !cell.parentElement) return;
+  const modelInput = cell.querySelector("input");
+  const makeCell = (id, label, type, placeholder) => {
+    const box = cell.cloneNode(false);
+    box.removeAttribute("id");
+    const lbl = profLabel.cloneNode(false);
+    lbl.textContent = label;
+    lbl.setAttribute("for", id);
+    const input = modelInput ? modelInput.cloneNode(false) : document.createElement("input");
+    input.id = id;
+    input.name = id;
+    input.type = type;
+    input.value = "";
+    input.placeholder = placeholder;
+    input.removeAttribute("onchange");
+    input.removeAttribute("oninput");
+    box.append(lbl, input);
+    return box;
+  };
+  const phoneCell = makeCell("adherentTelephone", "Numéro de téléphone", "tel", "Ex. 06 12 34 56 78");
+  const emailCell = makeCell("adherentEmail", "Adresse e-mail", "email", "Ex. nom@exemple.fr");
+  cell.after(phoneCell, emailCell);
   const member = state.adherents.find(a => a.id === editingAdherentId);
   if (member) {
-    wrap.querySelector("#adherentTelephone").value = member.phone || "";
-    wrap.querySelector("#adherentEmail").value = member.email || "";
+    phoneCell.querySelector("input").value = member.phone || "";
+    emailCell.querySelector("input").value = member.email || "";
+  }
+  for (const input of [phoneCell.querySelector("input"), emailCell.querySelector("input")]) {
+    input.addEventListener("change", () => {
+      const a = state.adherents.find(x => x.id === editingAdherentId);
+      if (!a) return;
+      a.phone = phoneCell.querySelector("input").value.trim();
+      a.email = emailCell.querySelector("input").value.trim();
+      saveModule("adherents");
+    });
   }
 }
-// Intercepter l'enregistrement du formulaire afin de conserver les deux champs.
-document.addEventListener("click", function(event) {
-  const button = event.target.closest && event.target.closest("button");
-  const wrap = document.getElementById("coordonneesAdherentForm");
-  if (!button || !wrap || !state || state.activeTab !== "adherents") return;
-  if (!/enregistrer|ajouter|modifier|valider/i.test(button.textContent || "")) return;
-  const phone = wrap.querySelector("#adherentTelephone").value.trim();
-  const emailEl = wrap.querySelector("#adherentEmail");
-  if (emailEl.value && !emailEl.checkValidity()) return;
-  const email = emailEl.value.trim();
-  const editingId = editingAdherentId;
-  const existingIds = new Set(state.adherents.map(a => a.id));
-  setTimeout(function() {
-    const member = state.adherents.find(a => a.id === editingId) ||
-      state.adherents.find(a => !existingIds.has(a.id));
-    if (!member) return;
-    member.phone = phone;
-    member.email = email;
+function ficheAdherentComplete(id) {
+  if (!canAccessTab("adherents")) return;
+  const a = state.adherents.find(x => String(x.id) === String(id));
+  if (!a) return;
+  const fields = [["Nom", a.name], ["Fonction", a.role], ["Adresse", a.address],
+    ["Profession", a.job], ["Téléphone", a.phone], ["E-mail", a.email],
+    ["Date de paiement", a.paidDate], ["Mode de paiement", a.paidMode],
+    ["Compétences", Array.isArray(a.competences) ? a.competences.join(", ") : a.competences]];
+  openModal("Fiche : " + a.name, fields.map(([k,v]) =>
+    `<p><strong>${esc(k)} :</strong> ${esc(v || "Non renseigné")}</p>`).join(""));
+}
+function supprimerAdherentParId(id) {
+  if (!state.isAuthenticated || !canAccessTab("adherents")) return;
+  const a = state.adherents.find(x => String(x.id) === String(id));
+  if (!a || !confirm("Supprimer définitivement l'adhérent « " + a.name + " » ?")) return;
+  state.adherents = state.adherents.filter(x => String(x.id) !== String(id));
+  if (editingAdherentId === id) editingAdherentId = null;
+  saveModule("adherents");
+  render();
+}
+function ajouterActionsAdherents() {
+  if (!state.isAuthenticated || state.activeTab !== "adherents") return;
+  const main = document.getElementById("mainContent");
+  if (!main) return;
+  const walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+  const found = [];
+  let node;
+  while ((node = walker.nextNode())) {
+    const a = state.adherents.find(x => x.name && x.name.trim() === (node.nodeValue || "").trim());
+    if (!a || !node.parentElement) continue;
+    if (node.parentElement.closest("form, label, option, button, a, #docModal")) continue;
+    found.push({node, a});
+  }
+  found.forEach(({node, a}) => {
+    const parent = node.parentElement;
+    if (parent.querySelector(".actions-fiche-adherent")) return;
+    const actions = document.createElement("span");
+    actions.className = "actions-fiche-adherent";
+    actions.style.cssText = "display:inline-flex;gap:8px;margin-left:10px;flex-wrap:wrap;";
+    const view = document.createElement("button");
+    view.type = "button";
+    view.textContent = "Voir fiche";
+    view.addEventListener("click", e => { e.stopPropagation(); ficheAdherentComplete(a.id); });
+    const del = document.createElement("button");
+    del.type = "button";
+    del.textContent = "Supprimer";
+    del.addEventListener("click", e => { e.stopPropagation(); supprimerAdherentParId(a.id); });
+    actions.append(view, del);
+    parent.appendChild(actions);
+    // Ne pas remplacer le nom ou les boutons Modifier déjà présents.
+  });
+}
+// Lire les coordonnées avant que le module d'origine ne réinitialise son formulaire.
+document.addEventListener("click", function(e) {
+  if (state.activeTab !== "adherents") return;
+  const btn = e.target.closest && e.target.closest("button");
+  if (!btn || !/^(ajouter|enregistrer|mettre à jour|modifier l'adhérent|valider)/i.test(btn.textContent.trim())) return;
+  const phone = document.getElementById("adherentTelephone");
+  const email = document.getElementById("adherentEmail");
+  if (!phone || !email) return;
+  const values = {phone: phone.value.trim(), email: email.value.trim()};
+  const id = editingAdherentId;
+  const previous = new Set(state.adherents.map(a => String(a.id)));
+  setTimeout(() => {
+    const a = state.adherents.find(x => x.id === id) || state.adherents.find(x => !previous.has(String(x.id)));
+    if (!a) return;
+    a.phone = values.phone;
+    a.email = values.email;
     saveModule("adherents");
   }, 0);
 }, true);
-const _renderAvantChampsAdherents = render;
+const _renderAdherentsAmeliore = render;
 render = function() {
-  _renderAvantChampsAdherents();
-  integrerCoordonneesAdherent();
-};
-
-// Fiche complète consultable en cliquant sur le nom d'un adhérent dans la liste.
-function ouvrirFicheAdherent(id) {
-  if (!state || !state.isAuthenticated || !canAccessTab("adherents")) return;
-  const a = (state.adherents || []).find(item => String(item.id) === String(id));
-  if (!a) return;
-  const row = (label, value) => `<p style="margin:8px 0;"><strong>${esc(label)} :</strong> ${esc(value || "Non renseigné")}</p>`;
-  const html = row("Nom", a.name) + row("Fonction", a.role) +
-    row("Adresse", a.address) + row("Profession", a.job) +
-    row("Téléphone", a.phone || a.telephone) + row("E-mail", a.email || a.mail) +
-    row("Date de paiement de cotisation", a.paidDate) +
-    row("Mode de paiement", a.paidMode) +
-    row("Compétences", Array.isArray(a.competences) ? a.competences.join(", ") : a.competences);
-  openModal("Fiche adhérent : " + (a.name || "Sans nom"), html);
-}
-function rendreNomsAdherentsCliquables() {
-  if (!state || !state.isAuthenticated || state.activeTab !== "adherents") return;
-  const main = document.getElementById("mainContent");
-  if (!main) return;
-  const members = (state.adherents || []).filter(a => a.name && a.id);
-  if (!members.length) return;
-  const walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
-  const matches = [];
-  let node;
-  while ((node = walker.nextNode())) {
-    const text = (node.nodeValue || "").trim();
-    const member = members.find(a => a.name.trim() === text);
-    if (!member || !node.parentElement) continue;
-    if (node.parentElement.closest("button, a, label, option, input, textarea, #coordonneesAdherentForm, form")) continue;
-    matches.push({node, member});
-  }
-  matches.forEach(({node, member}) => {
-    const el = node.parentElement;
-    if (el.dataset.adherentFicheBound === "1") return;
-    el.dataset.adherentFicheBound = "1";
-    el.style.cursor = "pointer";
-    el.style.textDecoration = "underline";
-    el.setAttribute("title", "Afficher la fiche complète");
-    el.addEventListener("click", function(e) {
-      if (e.target.closest("button, a, input")) return;
-      ouvrirFicheAdherent(member.id);
-    });
-  });
-}
-const _renderAvantFicheAdherent = render;
-render = function() {
-  _renderAvantFicheAdherent();
-  rendreNomsAdherentsCliquables();
+  _renderAdherentsAmeliore();
+  completerFormulaireAdherents();
+  ajouterActionsAdherents();
 };
