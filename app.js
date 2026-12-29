@@ -233,7 +233,11 @@ async function pullModuleFromSupabase(modKey, silent, forceOverwrite) {
     }
     if (data && data.data) {
       applyModulePayload(modKey, data.data);
-      render();
+      if (!isUserEditingForm()) {
+        render();
+      } else {
+        window.__petitEscargotPendingRender = true;
+      }
     }
     return true;
   } catch (err) {
@@ -273,7 +277,11 @@ async function pullStateFromSupabase(silent, forceOverwrite) {
           if (bak) state.customLogo = bak;
         } catch (e) {}
       }
-      render();
+      if (!isUserEditingForm()) {
+        render();
+      } else {
+        window.__petitEscargotPendingRender = true;
+      }
       setSupaStatus("ok", "☁️ À jour (" + new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) + ")");
     } else {
       setSupaStatus("ok", "☁️ Connecté (modules vides)");
@@ -906,7 +914,11 @@ function startSupabaseRealtimeSync() {
           isSyncingFromCloud = true;
           try {
             applyModulePayload(row.module_key, row.data);
-            render();
+            if (!isUserEditingForm()) {
+              render();
+            } else {
+              window.__petitEscargotPendingRender = true;
+            }
             setSupaStatus("ok", "☁️ Synchro temps réel (" + new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) + ")");
           } finally {
             isSyncingFromCloud = false;
@@ -922,6 +934,7 @@ function startSupabaseRealtimeSync() {
 async function autoSyncFromSupabaseIfNeeded() {
   if (!supaConfig || !supaConfig.url || !supaConfig.key) return;
   if (supaConfig.autoSync === false) return;
+  if (isUserEditingForm()) return;
   if (typeof navigator !== "undefined" && navigator.onLine === false) {
     setSupaStatus("err", "⚠️ Hors ligne");
     return;
@@ -1068,13 +1081,38 @@ function ensureRhCategoryOptions() {
   });
 }
 
+
+function isUserEditingForm() {
+  if (typeof document === "undefined") return false;
+  const active = document.activeElement;
+  if (active && /^(INPUT|TEXTAREA|SELECT)$/i.test(active.tagName)) {
+    return true;
+  }
+  const fileInputs = document.querySelectorAll('input[type="file"]');
+  for (const inp of fileInputs) {
+    if (inp.files && inp.files.length > 0) return true;
+  }
+  return false;
+}
+
 const _petitEscargotBaseRender = render;
 render = function() {
+  window.__petitEscargotPendingRender = false;
   _petitEscargotBaseRender();
   syncLogoControlsForRoles();
   bindAutomaticLogoUploadListeners();
   ensureRhCategoryOptions();
 };
+
+if (typeof document !== "undefined" && document.addEventListener) {
+  document.addEventListener("focusout", function() {
+    setTimeout(function() {
+      if (window.__petitEscargotPendingRender && !isUserEditingForm()) {
+        render();
+      }
+    }, 500);
+  });
+}
 
 // Synchronisation globale automatique : tout changement de module est poussé vers Supabase
 const _petitEscargotBaseSaveState = saveState;
