@@ -692,51 +692,9 @@ function renderBurgerMenu() {
   if (burgerOpen) positionBurgerMenu();
 }
 
-// Publications de l'Espace Familles visibles sous la première carte du tableau de bord.
-function renderPublicationsFamillesDashboard() {
-  if (!canAccessTab("familles")) return "";
-  const alerts = Array.isArray(state.familyAlerts) ? state.familyAlerts : [];
-  const docs = Array.isArray(state.familyDocs) ? state.familyDocs : [];
-  if (!alerts.length && !docs.length) return "";
-  const alertHtml = alerts.map(a => `<article style="padding:10px 0;border-bottom:1px solid #c7a35455;">
-    <strong>🚨 Alerte : ${esc(a.title || "Information aux familles")}</strong>
-    ${a.deadline ? `<p style="margin:5px 0;">Date limite : ${esc(a.deadline)}</p>` : ""}
-    <p style="margin:5px 0;white-space:pre-wrap;">${esc(a.message || "")}</p>
-  </article>`).join("");
-  const infoHtml = docs.map(d => `<article style="padding:10px 0;border-bottom:1px solid #c7a35455;">
-    <strong>ℹ️ Information : ${esc(d.title || "Document familles")}</strong>
-    ${d.content ? `<p style="margin:5px 0;white-space:pre-wrap;">${esc(d.content)}</p>` : ""}
-  </article>`).join("");
-  return `<section class="panel" aria-label="Publications Espace Familles" style="margin:12px 0;">
-    <h3 style="margin-top:0;">👨‍👩‍👧 Alertes et informations aux familles</h3>
-    ${alertHtml}${infoHtml}
-    <button type="button" onclick="goTab('familles')">Voir l'Espace Familles</button>
-  </section>`;
-}
-
-// Affichage des informations de dernière minute au-dessus des bulles.
-function renderDernieresInfosDashboard() {
-  if (!canAccessTab("dernieres_infos")) return "";
-  const infos = Array.isArray(state.lastMinuteInfos) ? state.lastMinuteInfos : [];
-  if (!infos.length) return "";
-  const entries = infos.slice().sort((a, b) =>
-    (Date.parse(b.createdAt || "") || 0) - (Date.parse(a.createdAt || "") || 0));
-  return `<section class="panel" aria-label="Publications de dernière minute" style="margin:12px 0;">
-    <h3 style="margin-top:0;">📣 Informations de dernière minute</h3>
-    ${entries.map(info => `<article style="padding:10px 0;border-bottom:1px solid #c7a35455;">
-      <strong>${esc(info.title || "Information de dernière minute")}</strong>
-      ${info.author ? `<p style="margin:5px 0;">Publié par ${esc(info.author)}</p>` : ""}
-      ${info.message || info.content || info.text || info.description ? `<p style="white-space:pre-wrap;margin:5px 0;">${esc(info.message || info.content || info.text || info.description)}</p>` : ""}
-    </article>`).join("")}
-    <button type="button" onclick="goTab('dernieres_infos')">Voir les dernières infos</button>
-  </section>`;
-}
-
 function renderDashboard() {
   return `<div class="dashboard-stack" data-ui-version="v7">
-    ${renderDernieresInfosDashboard()}
-    ${renderPublicationsFamillesDashboard()}
-    ${TABS.map((t, index) => {
+    ${TABS.map(t => {
       const ok = canAccessTab(t.id);
       return `<div class="dash-card ${t.accent ? "accent-gold" : ""} ${ok ? "" : "locked-card"}" onclick="goTab('${t.id}')">
         <div class="dash-card-main">
@@ -1752,46 +1710,56 @@ render = function() {
   }
 };
 
-// Déconnexion disponible pour tous les profils.
-function deconnecterTousProfils() {
-  state.isAuthenticated = false;
-  state.authenticatedRole = "";
-  state.previewMember = false;
-  state.activeTab = "dashboard";
-  burgerOpen = false;
-  saveSessionLocal();
-  render();
-}
-function installerBoutonDeconnexion() {
-  const controls = document.querySelector("header.topbar .controls");
-  if (!controls) return;
-  // Réutiliser le bouton existant et éliminer les doublons.
-  const buttons = Array.from(controls.querySelectorAll("button, input[type=button]"));
-  const matches = buttons.filter(b =>
-    /d[eé]connexion|d[eé]connecter|logout/i.test(
-      [b.textContent, b.value, b.id, b.getAttribute("aria-label")].join(" ")));
-  let btn = matches.find(b => b.id !== "deconnexionTousProfils") || matches[0];
-  if (!btn) {
-    btn = document.createElement("button");
-    btn.type = "button";
-    btn.textContent = "⏻ Déconnexion";
-    controls.appendChild(btn);
+// Coordonnées complémentaires du registre des adhérents.
+function renderContactsAdherents() {
+  if (!state || !state.isAuthenticated || state.activeTab !== "adherents") return;
+  const main = document.getElementById("mainContent");
+  if (!main || document.getElementById("adherentContactsPanel")) return;
+  const panel = document.createElement("section");
+  panel.id = "adherentContactsPanel";
+  panel.className = "panel";
+  const members = Array.isArray(state.adherents) ? state.adherents : [];
+  panel.innerHTML = `<h3>📞 Téléphone et adresse e-mail des adhérents</h3>
+    <p>Choisissez un adhérent pour enregistrer ou modifier ses coordonnées.</p>
+    <label for="contactAdherentSelect">Adhérent</label>
+    <select id="contactAdherentSelect" style="width:100%;margin:6px 0 12px;">
+      ${members.map(a => `<option value="${esc(a.id)}">${esc(a.name || "Sans nom")}</option>`).join("")}
+    </select>
+    <label for="contactAdherentPhone">Numéro de téléphone</label>
+    <input id="contactAdherentPhone" type="tel" autocomplete="tel" placeholder="Téléphone" style="width:100%;margin:6px 0 12px;">
+    <label for="contactAdherentEmail">Adresse e-mail</label>
+    <input id="contactAdherentEmail" type="email" autocomplete="email" placeholder="adresse@exemple.fr" style="width:100%;margin:6px 0 12px;">
+    <button type="button" id="contactAdherentSave">Enregistrer les coordonnées</button>
+    <div id="contactAdherentList" style="margin-top:12px;"></div>`;
+  main.prepend(panel);
+  const select = panel.querySelector("#contactAdherentSelect");
+  const phone = panel.querySelector("#contactAdherentPhone");
+  const email = panel.querySelector("#contactAdherentEmail");
+  const list = panel.querySelector("#contactAdherentList");
+  function refresh() {
+    const a = members.find(m => String(m.id) === select.value);
+    phone.value = a ? (a.phone || "") : "";
+    email.value = a ? (a.email || "") : "";
+    list.innerHTML = members.map(m => `<p><strong>${esc(m.name || "Sans nom")}</strong> :
+      ${esc(m.phone || "Téléphone non renseigné")} | ${esc(m.email || "E-mail non renseigné")}</p>`).join("");
   }
-  matches.forEach(other => { if (other !== btn) other.remove(); });
-  btn.id = "deconnexionTousProfils";
-  btn.disabled = false;
-  btn.style.display = state.isAuthenticated ? "inline-flex" : "none";
-  btn.style.pointerEvents = "auto";
-  btn.onclick = function(event) {
-    event.preventDefault();
-    event.stopPropagation();
-    deconnecterTousProfils();
-  };
+  select.addEventListener("change", refresh);
+  panel.querySelector("#contactAdherentSave").addEventListener("click", () => {
+    const a = members.find(m => String(m.id) === select.value);
+    if (!a) return;
+    if (email.value.trim() && !email.checkValidity()) {
+      email.reportValidity();
+      return;
+    }
+    a.phone = phone.value.trim();
+    a.email = email.value.trim();
+    saveModule("adherents");
+    refresh();
+  });
+  refresh();
 }
-
-const _renderAvantPublications = render;
+const _renderAvantContactsAdherents = render;
 render = function() {
-  _renderAvantPublications();
-  installerBoutonDeconnexion();
+  _renderAvantContactsAdherents();
+  renderContactsAdherents();
 };
-installerBoutonDeconnexion();
