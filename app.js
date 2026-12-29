@@ -1709,3 +1709,44 @@ render = function() {
     restoreAssocDraft();
   }
 };
+
+// Déconnexion accessible à tous les profils, sans condition de droits.
+function deconnecterTousProfils() {
+  if (!state) return;
+  state.isAuthenticated = false;
+  state.authenticatedRole = "";
+  state.previewMember = false;
+  state.activeTab = "dashboard";
+  state.currentProfile = state.lastLoginProfile && PROFILES[state.lastLoginProfile]
+    ? state.lastLoginProfile : "presidente";
+  burgerOpen = false;
+  saveSessionLocal();
+  render();
+}
+
+function installerBoutonDeconnexion() {
+  if (typeof document === "undefined") return;
+  const controls = document.querySelector("header.topbar .controls");
+  if (!controls) return;
+  let button = document.getElementById("deconnexionTousProfils");
+  if (!button) {
+    button = document.createElement("button");
+    button.id = "deconnexionTousProfils";
+    button.type = "button";
+    button.textContent = "⏻ Déconnexion";
+    button.setAttribute("aria-label", "Se déconnecter");
+    controls.appendChild(button);
+  }
+  button.disabled = false;
+  button.hidden = !state.isAuthenticated;
+  button.style.display = state.isAuthenticated ? "inline-flex" : "none";
+  button.style.pointerEvents = "auto";
+  button.onclick = deconnecterTousProfils;
+}
+
+const _renderAvantDeconnexion = render;
+render = function() {
+  _renderAvantDeconnexion();
+  installerBoutonDeconnexion();
+};
+installerBoutonDeconnexion();
