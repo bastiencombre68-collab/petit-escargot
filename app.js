@@ -1149,3 +1149,111 @@ if (supaConfig.url && supaConfig.key) {
   startSupabaseRealtimeSync();
   pullStateFromSupabase(true, false);
 }
+
+
+const RH_DRAFT_KEY = "petit_escargot_rh_draft_v1";
+window.__rhDraftActive = false;
+
+function isRhFormField(el) {
+  if (!el || !el.closest) return false;
+  if (el.closest("#rhForm, [data-rh-form], .rh-form")) return true;
+  const id = (el.id || "").toLowerCase();
+  const name = (el.name || "").toLowerCase();
+  return id.includes("rh") || name.includes("rh");
+}
+
+function readRhDraftFromDom() {
+  if (typeof document === "undefined") return null;
+  const inputs = Array.from(document.querySelectorAll("input, textarea, select")).filter(isRhFormField);
+  if (!inputs.length) return null;
+  const draft = { fields: {}, hasContent: false, updatedAt: Date.now() };
+  inputs.forEach((el, idx) => {
+    const key = el.id || el.name || ("rh_field_" + idx);
+    if (el.type === "file") {
+      if (el.files && el.files.length > 0) {
+        draft.hasContent = true;
+        draft.fields[key] = { type: "file", name: el.files[0].name || "" };
+      }
+    } else if (el.type === "checkbox" || el.type === "radio") {
+      draft.fields[key] = { type: el.type, checked: !!el.checked };
+      if (el.checked) draft.hasContent = true;
+    } else {
+      draft.fields[key] = { type: el.tagName.toLowerCase(), value: el.value || "" };
+      if ((el.value || "").trim().length > 0) draft.hasContent = true;
+    }
+  });
+  return draft;
+}
+
+function saveRhDraft() {
+  try {
+    const draft = readRhDraftFromDom();
+    if (!draft || !draft.hasContent) {
+      window.__rhDraftActive = false;
+      sessionStorage.removeItem(RH_DRAFT_KEY);
+      return;
+    }
+    window.__rhDraftActive = true;
+    sessionStorage.setItem(RH_DRAFT_KEY, JSON.stringify(draft));
+  } catch (e) {}
+}
+
+function restoreRhDraft() {
+  try {
+    const raw = sessionStorage.getItem(RH_DRAFT_KEY);
+    if (!raw) return;
+    const draft = JSON.parse(raw);
+    if (!draft || !draft.fields) return;
+    const inputs = Array.from(document.querySelectorAll("input, textarea, select")).filter(isRhFormField);
+    inputs.forEach((el, idx) => {
+      const key = el.id || el.name || ("rh_field_" + idx);
+      const saved = draft.fields[key];
+      if (!saved) return;
+      if (saved.type === "checkbox" || saved.type === "radio") {
+        el.checked = !!saved.checked;
+      } else if (saved.type !== "file" && typeof saved.value === "string" && !el.value) {
+        el.value = saved.value;
+      }
+    });
+    window.__rhDraftActive = !!draft.hasContent;
+  } catch (e) {}
+}
+
+function clearRhDraft() {
+  window.__rhDraftActive = false;
+  try { sessionStorage.removeItem(RH_DRAFT_KEY); } catch (e) {}
+}
+
+const _origIsUserEditingForm = isUserEditingForm;
+isUserEditingForm = function() {
+  if (window.__rhDraftActive) return true;
+  return _origIsUserEditingForm();
+};
+
+if (typeof document !== "undefined" && document.addEventListener) {
+  document.addEventListener("input", function(e) {
+    if (isRhFormField(e.target)) saveRhDraft();
+  }, true);
+  document.addEventListener("change", function(e) {
+    if (isRhFormField(e.target)) saveRhDraft();
+  }, true);
+  document.addEventListener("submit", function(e) {
+    if (isRhFormField(e.target)) clearRhDraft();
+  }, true);
+  document.addEventListener("click", function(e) {
+    const btn = e.target && e.target.closest ? e.target.closest("button") : null;
+    if (!btn) return;
+    const txt = (btn.textContent || "").toLowerCase();
+    if (isRhFormField(btn) && (txt.includes("ajouter") || txt.includes("enregistrer") || txt.includes("valider"))) {
+      setTimeout(clearRhDraft, 300);
+    }
+  }, true);
+}
+
+const _v12Render = render;
+render = function() {
+  _v12Render();
+  if (state && state.activeTab === "rh") {
+    restoreRhDraft();
+  }
+};
