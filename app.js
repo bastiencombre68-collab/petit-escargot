@@ -1729,6 +1729,30 @@ function integrerCoordonneesAdherent() {
     <label for="adherentEmail">Adresse e-mail</label>
     <input id="adherentEmail" name="email" type="email" autocomplete="email" style="width:100%;margin:6px 0 12px;">`;
   target.parentNode.insertBefore(wrap, target);
+  // Reprendre la présentation des champs existants.
+  const modelInput = main.querySelector('input[id*="job" i], input[id*="profession" i]') ||
+    main.querySelector('input:not([type="checkbox"]):not([type="hidden"])');
+  const modelLabel = modelInput && (main.querySelector(`label[for="${modelInput.id}"]`) || modelInput.previousElementSibling);
+  const inputs = wrap.querySelectorAll("input");
+  inputs.forEach(input => {
+    if (modelInput) {
+      input.className = modelInput.className;
+      input.style.cssText = modelInput.style.cssText;
+    }
+  });
+  wrap.querySelectorAll("label").forEach(label => {
+    if (modelLabel && modelLabel.tagName === "LABEL") {
+      label.className = modelLabel.className;
+      label.style.cssText = modelLabel.style.cssText;
+    }
+  });
+  wrap.querySelectorAll("input").forEach(input => input.addEventListener("change", () => {
+    const active = state.adherents.find(a => a.id === editingAdherentId);
+    if (!active) return;
+    active.phone = wrap.querySelector("#adherentTelephone").value.trim();
+    active.email = wrap.querySelector("#adherentEmail").value.trim();
+    saveModule("adherents");
+  }));
   const member = state.adherents.find(a => a.id === editingAdherentId);
   if (member) {
     wrap.querySelector("#adherentTelephone").value = member.phone || "";
@@ -1793,14 +1817,16 @@ function rendreNomsAdherentsCliquables() {
     matches.push({node, member});
   }
   matches.forEach(({node, member}) => {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "adherent-fiche-link";
-    btn.style.cssText = "background:transparent;border:0;padding:0;color:inherit;text-decoration:underline;cursor:pointer;font:inherit;";
-    btn.title = "Afficher toutes les coordonnées";
-    btn.textContent = member.name;
-    btn.addEventListener("click", () => ouvrirFicheAdherent(member.id));
-    node.parentNode.replaceChild(btn, node);
+    const el = node.parentElement;
+    if (el.dataset.adherentFicheBound === "1") return;
+    el.dataset.adherentFicheBound = "1";
+    el.style.cursor = "pointer";
+    el.style.textDecoration = "underline";
+    el.setAttribute("title", "Afficher la fiche complète");
+    el.addEventListener("click", function(e) {
+      if (e.target.closest("button, a, input")) return;
+      ouvrirFicheAdherent(member.id);
+    });
   });
 }
 const _renderAvantFicheAdherent = render;
