@@ -1761,3 +1761,50 @@ render = function() {
   _renderAvantChampsAdherents();
   integrerCoordonneesAdherent();
 };
+
+// Fiche complète consultable en cliquant sur le nom d'un adhérent dans la liste.
+function ouvrirFicheAdherent(id) {
+  if (!state || !state.isAuthenticated || !canAccessTab("adherents")) return;
+  const a = (state.adherents || []).find(item => String(item.id) === String(id));
+  if (!a) return;
+  const row = (label, value) => `<p style="margin:8px 0;"><strong>${esc(label)} :</strong> ${esc(value || "Non renseigné")}</p>`;
+  const html = row("Nom", a.name) + row("Fonction", a.role) +
+    row("Adresse", a.address) + row("Profession", a.job) +
+    row("Téléphone", a.phone || a.telephone) + row("E-mail", a.email || a.mail) +
+    row("Date de paiement de cotisation", a.paidDate) +
+    row("Mode de paiement", a.paidMode) +
+    row("Compétences", Array.isArray(a.competences) ? a.competences.join(", ") : a.competences);
+  openModal("Fiche adhérent : " + (a.name || "Sans nom"), html);
+}
+function rendreNomsAdherentsCliquables() {
+  if (!state || !state.isAuthenticated || state.activeTab !== "adherents") return;
+  const main = document.getElementById("mainContent");
+  if (!main) return;
+  const members = (state.adherents || []).filter(a => a.name && a.id);
+  if (!members.length) return;
+  const walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+  const matches = [];
+  let node;
+  while ((node = walker.nextNode())) {
+    const text = (node.nodeValue || "").trim();
+    const member = members.find(a => a.name.trim() === text);
+    if (!member || !node.parentElement) continue;
+    if (node.parentElement.closest("button, a, label, option, input, textarea, #coordonneesAdherentForm, form")) continue;
+    matches.push({node, member});
+  }
+  matches.forEach(({node, member}) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "adherent-fiche-link";
+    btn.style.cssText = "background:transparent;border:0;padding:0;color:inherit;text-decoration:underline;cursor:pointer;font:inherit;";
+    btn.title = "Afficher toutes les coordonnées";
+    btn.textContent = member.name;
+    btn.addEventListener("click", () => ouvrirFicheAdherent(member.id));
+    node.parentNode.replaceChild(btn, node);
+  });
+}
+const _renderAvantFicheAdherent = render;
+render = function() {
+  _renderAvantFicheAdherent();
+  rendreNomsAdherentsCliquables();
+};
