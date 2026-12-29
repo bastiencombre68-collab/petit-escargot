@@ -132,14 +132,25 @@ function applyModulePayload(modKey, payload) {
 }
 
 function setCustomLogoAndSync(dataUrl) {
+  if (!canEditLogo()) {
+    alert("Seuls les profils Présidente et Administrateur peuvent modifier le logo.");
+    return;
+  }
   state.customLogo = dataUrl || "";
   if (state.customLogo) {
     try { localStorage.setItem(LOGO_BACKUP_KEY, state.customLogo); } catch (e) {}
   }
   dirtyModules.add("gouvernance");
-  saveModule("gouvernance");
-  render();
+  saveModuleLocal("gouvernance");
+  saveSessionLocal();
+  if (typeof _petitEscargotBaseRender === "function") {
+    _petitEscargotBaseRender();
+  } else {
+    render();
+  }
+  bindAutomaticLogoUploadListeners();
   if (supaConfig && supaConfig.url && supaConfig.key) {
+    clearTimeout(moduleSyncTimers["gouvernance"]);
     pushModuleToSupabase("gouvernance");
   }
 }
@@ -953,6 +964,146 @@ if (typeof window !== "undefined" && window.addEventListener) {
     }
   });
 }
+
+
+function canEditLogo() {
+  if (!state || !state.isAuthenticated) return false;
+  if (state.previewMember) return false;
+  const authRole = state.authenticatedRole || state.currentProfile;
+  const activeProf = effectiveProfile();
+  return (authRole === "presidente" || authRole === "admin") && (activeProf === "presidente" || activeProf === "admin");
+}
+
+function syncLogoControlsForRoles() {
+  if (typeof document === "undefined" || !document.querySelectorAll) return;
+  const allowed = canEditLogo();
+  const inputs = document.querySelectorAll('input[type="file"][id*="logo" i], input[type="file"][name*="logo" i], input[type="file"][data-logo-upload]');
+  inputs.forEach(inp => {
+    inp.disabled = !allowed;
+    if (allowed) {
+      inp.removeAttribute("disabled");
+      inp.style.pointerEvents = "auto";
+      inp.style.opacity = "1";
+    } else {
+      inp.setAttribute("disabled", "disabled");
+      inp.style.pointerEvents = "none";
+      inp.style.opacity = "0.5";
+    }
+  });
+  const buttons = document.querySelectorAll('button[id*="logo" i], button[data-logo-action], [data-logo-upload-btn]');
+  buttons.forEach(btn => {
+    btn.disabled = !allowed;
+    if (allowed) {
+      btn.removeAttribute("disabled");
+      btn.style.pointerEvents = "auto";
+      btn.style.opacity = "1";
+    } else {
+      btn.setAttribute("disabled", "disabled");
+      btn.style.pointerEvents = "none";
+      btn.style.opacity = "0.5";
+    }
+  });
+}
+
+function handleLogoFileInputChange(event) {
+  if (!canEditLogo()) {
+    alert("Seuls les profils Présidente et Administrateur peuvent modifier le logo.");
+    return;
+  }
+  const input = event && event.target ? event.target : null;
+  const file = input && input.files && input.files[0] ? input.files[0] : null;
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    const dataUrl = e && e.target ? e.target.result : "";
+    if (typeof dataUrl === "string" && dataUrl) {
+      setCustomLogoAndSync(dataUrl);
+    }
+  };
+  reader.readAsDataURL(file);
+}
+
+function bindAutomaticLogoUploadListeners() {
+  if (typeof document === "undefined" || !document.querySelectorAll) return;
+  const candidates = document.querySelectorAll('input[type="file"][id*="logo" i], input[type="file"][name*="logo" i], input[type="file"][data-logo-upload]');
+  candidates.forEach(inp => {
+    if (inp.dataset.autoLogoBound === "1") return;
+    inp.dataset.autoLogoBound = "1";
+    inp.addEventListener("change", handleLogoFileInputChange);
+  });
+}
+
+
+const DEFAULT_RH_CATEGORIES = [
+  "Règlement intérieur",
+  "Dispense mutuelle",
+  "Fiches de poste",
+  "Grilles de compétences",
+  "Demande de congés",
+  "Autre"
+];
+
+function ensureRhCategoryOptions() {
+  if (typeof document === "undefined" || !document.querySelectorAll) return;
+  const selects = document.querySelectorAll(
+    'select#rhCategory, select#rhCat, select[name*="category" i][id*="rh" i], select[name*="categorie" i], select[data-rh-category]'
+  );
+  let targets = Array.from(selects);
+  if (targets.length === 0 && state && state.activeTab === "rh") {
+    targets = Array.from(document.querySelectorAll("select")).filter(sel => {
+      const texts = Array.from(sel.options).map(o => (o.textContent || "").trim().toLowerCase());
+      return texts.some(t => t.includes("règlement intérieur") || t.includes("reglement interieur") || t.includes("dispense mutuelle") || t.includes("fiches de poste"));
+    });
+  }
+  targets.forEach(sel => {
+    const existing = Array.from(sel.options).map(o => (o.value || o.textContent || "").trim().toLowerCase());
+    ["Demande de congés", "Autre"].forEach(label => {
+      if (!existing.includes(label.toLowerCase())) {
+        const opt = document.createElement("option");
+        opt.value = label;
+        opt.textContent = label;
+        sel.appendChild(opt);
+      }
+    });
+  });
+}
+
+const _petitEscargotBaseRender = render;
+render = function() {
+  _petitEscargotBaseRender();
+  syncLogoControlsForRoles();
+  bindAutomaticLogoUploadListeners();
+  ensureRhCategoryOptions();
+};
+
+// Synchronisation globale automatique : tout changement de module est poussé vers Supabase
+const _petitEscargotBaseSaveState = saveState;
+saveState = function() {
+  _petitEscargotBaseSaveState();
+  if (supaConfig && supaConfig.url && supaConfig.key && supaConfig.autoSync !== false) {
+    const tabToMod = {
+      dernieres_infos: "dernieres_infos",
+      rh: "rh",
+      reunions: "reunions",
+      familles: "familles",
+      adherents: "adherents",
+      evenements: "evenements",
+      tresorerie: "tresorerie",
+      courses: "courses",
+      travaux: "travaux",
+      matrice: "gouvernance",
+      parametres: "gouvernance"
+    };
+    const activeMod = tabToMod[state.activeTab];
+    if (activeMod) {
+      dirtyModules.add(activeMod);
+      clearTimeout(moduleSyncTimers[activeMod]);
+      moduleSyncTimers[activeMod] = setTimeout(() => {
+        pushModuleToSupabase(activeMod);
+      }, 250);
+    }
+  }
+};
 
 render();
 initSupabaseClient();
