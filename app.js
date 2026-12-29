@@ -3,7 +3,7 @@ const LEGACY_STORAGE_KEY = "petit_escargot_app_v1";
 const SUPA_CFG_KEY = "petit_escargot_supabase_cfg_v1";
 
 const MODULE_DEFINITIONS = {
-  dernieres_infos: { keys: ["lastMinuteInfos", "expiredCommentMode"], label: "Dernières infos et évènements à venir" },
+  dernieres_infos: { keys: ["lastMinuteInfos", "expiredCommentMode"], label: "Dernières infos et événements à venir" },
   rh: { keys: ["rhDocs"], label: "Ressources Humaines" },
   reunions: { keys: ["meetings"], label: "Réunions" },
   familles: { keys: ["familyAlerts", "familyDocs"], label: "Espace Familles" },
@@ -327,7 +327,7 @@ const PROFILES = {
 };
 
 const TABS = [
-  { id: "dernieres_infos", icon: "📣", title: "Dernières infos et évènements à venir", desc: "Infos de dernière minute par la Présidente, le Bureau et le CA, avec durée d'affichage définie à la rédaction.", accent: true },
+  { id: "dernieres_infos", icon: "📣", title: "Dernières infos et événements à venir", desc: "Infos de dernière minute par la Présidente, le Bureau et le CA, avec durée d'affichage définie à la rédaction.", accent: true },
   { id: "rh", icon: "📋", title: "Ressources Humaines / Vie du salarié", desc: "Règlement intérieur, mutuelle, fiches de poste et grilles de compétences.", accent: false },
   { id: "reunions", icon: "🗓️", title: "Vie de l'association / Réunions", desc: "Calendrier des prochaines réunions et comptes rendus d'AG.", accent: true },
   { id: "familles", icon: "👨‍👩‍👧", title: "Espace Familles / Membres usagers", desc: "Alertes prioritaires, projets pédagogiques et documents à signer.", accent: false },
@@ -399,7 +399,7 @@ const defaultState = {
   lastMinuteInfos: [
     {
       id: "info_init_1",
-      title: "Bienvenue dans Dernières infos et évènements à venir",
+      title: "Bienvenue dans Dernières infos et événements à venir",
       author: "Céline Combre (Présidente)",
       authorRole: "presidente",
       createdAt: new Date().toISOString(),
@@ -1256,4 +1256,101 @@ render = function() {
   if (state && state.activeTab === "rh") {
     restoreRhDraft();
   }
+};
+
+
+function normalizeMeetingTypeDropdown() {
+  if (typeof document === "undefined" || !document.querySelectorAll) return;
+  if (!state || state.activeTab !== "reunions") return;
+
+  const selects = Array.from(document.querySelectorAll("select"));
+  selects.forEach(sel => {
+    const options = Array.from(sel.options);
+    const texts = options.map(o => (o.textContent || "").trim().toLowerCase());
+    const isMeetingSelect =
+      sel.id.toLowerCase().includes("meeting") ||
+      sel.id.toLowerCase().includes("reunion") ||
+      (sel.name || "").toLowerCase().includes("meeting") ||
+      (sel.name || "").toLowerCase().includes("reunion") ||
+      texts.some(t =>
+        t.includes("conseil d'administration") ||
+        t.includes("conseil d administration") ||
+        t.includes("assemblée générale") ||
+        t.includes("assemblee generale") ||
+        t.includes("réunion d'équipe") ||
+        t.includes("reunion d'equipe") ||
+        t.includes("réunion d équipe")
+      );
+    if (!isMeetingSelect) return;
+
+    // Remove "Réunion d'équipe"
+    Array.from(sel.options).forEach(opt => {
+      const val = ((opt.value || "") + " " + (opt.textContent || "")).toLowerCase();
+      if (val.includes("équipe") || val.includes("equipe")) {
+        opt.remove();
+      }
+    });
+
+    // Fix spelling in existing options
+    Array.from(sel.options).forEach(opt => {
+      let t = (opt.textContent || "").trim();
+      t = t.replace(/assemblée\s+général(?!e)/gi, "Assemblée générale");
+      t = t.replace(/assemblee\s+general(?!e)/gi, "Assemblée générale");
+      t = t.replace(/évènement/gi, "événement");
+      t = t.replace(/evenement/gi, "événement");
+      t = t.replace(/reunion/gi, "Réunion");
+      t = t.replace(/conseil\s+d\s+administration/gi, "Conseil d'Administration");
+      opt.textContent = t;
+    });
+
+    // Ensure "Assemblée générale extraordinaire" exists
+    const hasAGE = Array.from(sel.options).some(o => {
+      const t = (o.textContent || "").toLowerCase();
+      return t.includes("extraordinaire");
+    });
+    if (!hasAGE) {
+      const opt = document.createElement("option");
+      opt.value = "Assemblée générale extraordinaire";
+      opt.textContent = "Assemblée générale extraordinaire";
+      sel.appendChild(opt);
+    }
+  });
+}
+
+function fixVisibleFrenchTypos() {
+  if (typeof document === "undefined" || !document.createTreeWalker) return;
+  const root = document.getElementById("mainContent") || document.body;
+  if (!root) return;
+  const replacements = [
+    [/\bévènements\b/gi, (m) => m[0] === "É" ? "Événements" : "événements"],
+    [/\bévènement\b/gi, (m) => m[0] === "É" ? "Événement" : "événement"],
+    [/\bassemblée\s+général(?!e)\b/gi, (m) => m[0] === "A" ? "Assemblée générale" : "assemblée générale"],
+    [/\bassemblee\s+general(?!e)\b/gi, (m) => m[0] === "A" ? "Assemblée générale" : "assemblée générale"],
+    [/\bvie\s+de\s+l\s+association\b/gi, "Vie de l'association"],
+    [/\bressource\s+humaine\b/gi, "Ressources Humaines"]
+  ];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+  let node;
+  while ((node = walker.nextNode())) {
+    const parentTag = node.parentElement ? node.parentElement.tagName : "";
+    if (/^(SCRIPT|STYLE|INPUT|TEXTAREA)$/i.test(parentTag)) continue;
+    let txt = node.nodeValue;
+    if (!txt) continue;
+    let changed = false;
+    replacements.forEach(([regex, rep]) => {
+      const next = txt.replace(regex, rep);
+      if (next !== txt) {
+        txt = next;
+        changed = true;
+      }
+    });
+    if (changed) node.nodeValue = txt;
+  }
+}
+
+const _v13Render = render;
+render = function() {
+  _v13Render();
+  normalizeMeetingTypeDropdown();
+  fixVisibleFrenchTypos();
 };
