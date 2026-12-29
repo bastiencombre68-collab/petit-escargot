@@ -714,8 +714,27 @@ function renderPublicationsFamillesDashboard() {
   </section>`;
 }
 
+// Affichage des informations de dernière minute au-dessus des bulles.
+function renderDernieresInfosDashboard() {
+  if (!canAccessTab("dernieres_infos")) return "";
+  const infos = Array.isArray(state.lastMinuteInfos) ? state.lastMinuteInfos : [];
+  if (!infos.length) return "";
+  const entries = infos.slice().sort((a, b) =>
+    (Date.parse(b.createdAt || "") || 0) - (Date.parse(a.createdAt || "") || 0));
+  return `<section class="panel" aria-label="Publications de dernière minute" style="margin:12px 0;">
+    <h3 style="margin-top:0;">📣 Informations de dernière minute</h3>
+    ${entries.map(info => `<article style="padding:10px 0;border-bottom:1px solid #c7a35455;">
+      <strong>${esc(info.title || "Information de dernière minute")}</strong>
+      ${info.author ? `<p style="margin:5px 0;">Publié par ${esc(info.author)}</p>` : ""}
+      ${info.message || info.content || info.text || info.description ? `<p style="white-space:pre-wrap;margin:5px 0;">${esc(info.message || info.content || info.text || info.description)}</p>` : ""}
+    </article>`).join("")}
+    <button type="button" onclick="goTab('dernieres_infos')">Voir les dernières infos</button>
+  </section>`;
+}
+
 function renderDashboard() {
   return `<div class="dashboard-stack" data-ui-version="v7">
+    ${renderDernieresInfosDashboard()}
     ${renderPublicationsFamillesDashboard()}
     ${TABS.map((t, index) => {
       const ok = canAccessTab(t.id);
@@ -1746,18 +1765,30 @@ function deconnecterTousProfils() {
 function installerBoutonDeconnexion() {
   const controls = document.querySelector("header.topbar .controls");
   if (!controls) return;
-  let btn = document.getElementById("deconnexionTousProfils");
+  // Réutiliser le bouton existant et éliminer les doublons.
+  const buttons = Array.from(controls.querySelectorAll("button, input[type=button]"));
+  const matches = buttons.filter(b =>
+    /d[eé]connexion|d[eé]connecter|logout/i.test(
+      [b.textContent, b.value, b.id, b.getAttribute("aria-label")].join(" ")));
+  let btn = matches.find(b => b.id !== "deconnexionTousProfils") || matches[0];
   if (!btn) {
     btn = document.createElement("button");
-    btn.id = "deconnexionTousProfils";
     btn.type = "button";
     btn.textContent = "⏻ Déconnexion";
     controls.appendChild(btn);
   }
+  matches.forEach(other => { if (other !== btn) other.remove(); });
+  btn.id = "deconnexionTousProfils";
   btn.disabled = false;
   btn.style.display = state.isAuthenticated ? "inline-flex" : "none";
-  btn.onclick = deconnecterTousProfils;
+  btn.style.pointerEvents = "auto";
+  btn.onclick = function(event) {
+    event.preventDefault();
+    event.stopPropagation();
+    deconnecterTousProfils();
+  };
 }
+
 const _renderAvantPublications = render;
 render = function() {
   _renderAvantPublications();
