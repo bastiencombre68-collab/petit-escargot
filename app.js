@@ -692,9 +692,32 @@ function renderBurgerMenu() {
   if (burgerOpen) positionBurgerMenu();
 }
 
+// Publications de l'Espace Familles visibles sous la première carte du tableau de bord.
+function renderPublicationsFamillesDashboard() {
+  if (!canAccessTab("familles")) return "";
+  const alerts = Array.isArray(state.familyAlerts) ? state.familyAlerts : [];
+  const docs = Array.isArray(state.familyDocs) ? state.familyDocs : [];
+  if (!alerts.length && !docs.length) return "";
+  const alertHtml = alerts.map(a => `<article style="padding:10px 0;border-bottom:1px solid #c7a35455;">
+    <strong>🚨 Alerte : ${esc(a.title || "Information aux familles")}</strong>
+    ${a.deadline ? `<p style="margin:5px 0;">Date limite : ${esc(a.deadline)}</p>` : ""}
+    <p style="margin:5px 0;white-space:pre-wrap;">${esc(a.message || "")}</p>
+  </article>`).join("");
+  const infoHtml = docs.map(d => `<article style="padding:10px 0;border-bottom:1px solid #c7a35455;">
+    <strong>ℹ️ Information : ${esc(d.title || "Document familles")}</strong>
+    ${d.content ? `<p style="margin:5px 0;white-space:pre-wrap;">${esc(d.content)}</p>` : ""}
+  </article>`).join("");
+  return `<section class="panel" aria-label="Publications Espace Familles" style="margin:12px 0;">
+    <h3 style="margin-top:0;">👨‍👩‍👧 Alertes et informations aux familles</h3>
+    ${alertHtml}${infoHtml}
+    <button type="button" onclick="goTab('familles')">Voir l'Espace Familles</button>
+  </section>`;
+}
+
 function renderDashboard() {
   return `<div class="dashboard-stack" data-ui-version="v7">
-    ${TABS.map(t => {
+    ${renderPublicationsFamillesDashboard()}
+    ${TABS.map((t, index) => {
       const ok = canAccessTab(t.id);
       return `<div class="dash-card ${t.accent ? "accent-gold" : ""} ${ok ? "" : "locked-card"}" onclick="goTab('${t.id}')">
         <div class="dash-card-main">
@@ -1710,43 +1733,34 @@ render = function() {
   }
 };
 
-// Déconnexion accessible à tous les profils, sans condition de droits.
+// Déconnexion disponible pour tous les profils.
 function deconnecterTousProfils() {
-  if (!state) return;
   state.isAuthenticated = false;
   state.authenticatedRole = "";
   state.previewMember = false;
   state.activeTab = "dashboard";
-  state.currentProfile = state.lastLoginProfile && PROFILES[state.lastLoginProfile]
-    ? state.lastLoginProfile : "presidente";
   burgerOpen = false;
   saveSessionLocal();
   render();
 }
-
 function installerBoutonDeconnexion() {
-  if (typeof document === "undefined") return;
   const controls = document.querySelector("header.topbar .controls");
   if (!controls) return;
-  let button = document.getElementById("deconnexionTousProfils");
-  if (!button) {
-    button = document.createElement("button");
-    button.id = "deconnexionTousProfils";
-    button.type = "button";
-    button.textContent = "⏻ Déconnexion";
-    button.setAttribute("aria-label", "Se déconnecter");
-    controls.appendChild(button);
+  let btn = document.getElementById("deconnexionTousProfils");
+  if (!btn) {
+    btn = document.createElement("button");
+    btn.id = "deconnexionTousProfils";
+    btn.type = "button";
+    btn.textContent = "⏻ Déconnexion";
+    controls.appendChild(btn);
   }
-  button.disabled = false;
-  button.hidden = !state.isAuthenticated;
-  button.style.display = state.isAuthenticated ? "inline-flex" : "none";
-  button.style.pointerEvents = "auto";
-  button.onclick = deconnecterTousProfils;
+  btn.disabled = false;
+  btn.style.display = state.isAuthenticated ? "inline-flex" : "none";
+  btn.onclick = deconnecterTousProfils;
 }
-
-const _renderAvantDeconnexion = render;
+const _renderAvantPublications = render;
 render = function() {
-  _renderAvantDeconnexion();
+  _renderAvantPublications();
   installerBoutonDeconnexion();
 };
 installerBoutonDeconnexion();
