@@ -1367,10 +1367,104 @@ const DEFAULT_ASSOC_CATEGORIES = [
   "Autre"
 ];
 
+function canEditAssocDocs() {
+  if (!state || !state.isAuthenticated) return false;
+  if (state.previewMember) return false;
+  const authRole = state.authenticatedRole || state.currentProfile;
+  const activeProf = effectiveProfile();
+  return (authRole === "presidente" || authRole === "secretaire") && (activeProf === "presidente" || activeProf === "secretaire");
+}
+
 function getAssocDocsList() {
   if (!state) return [];
   if (!Array.isArray(state.meetings)) state.meetings = [];
   return state.meetings;
+}
+
+window.__assocSearchQuery = "";
+window.__assocSearchCategory = "";
+
+function setAssocSearchQuery(val) {
+  window.__assocSearchQuery = String(val || "");
+  renderAssocDocsListOnly();
+}
+
+function setAssocSearchCategory(val) {
+  window.__assocSearchCategory = String(val || "");
+  renderAssocDocsListOnly();
+}
+
+function buildAssocDocsListHtml(docs) {
+  const canEdit = canEditAssocDocs();
+  const q = (window.__assocSearchQuery || "").trim().toLowerCase();
+  const catFilter = (window.__assocSearchCategory || "").trim().toLowerCase();
+
+  const filtered = docs.filter(d => {
+    const cat = (d.category || d.type || "Autre").toLowerCase();
+    if (catFilter && cat !== catFilter) return false;
+    if (!q) return true;
+    const hay = [
+      d.title || "",
+      d.category || d.type || "",
+      d.date || "",
+      d.note || d.summary || "",
+      d.fileName || ""
+    ].join(" ").toLowerCase();
+    return hay.includes(q);
+  });
+
+  if (docs.length === 0) {
+    return `<p style="opacity:.75;">Aucun document déposé pour le moment.</p>`;
+  }
+  if (filtered.length === 0) {
+    return `<p style="opacity:.75;">Aucun document ne correspond à votre recherche.</p>`;
+  }
+  return filtered.map(d => {
+    const cat = d.category || d.type || "Autre";
+    const desc = d.note || d.summary || "";
+    const hasFile = !!d.fileData;
+    return `<div class="panel" style="margin-top:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+      <div style="flex:1;min-width:220px;">
+        <span class="pill ok" style="margin-bottom:6px;display:inline-block;">${esc(cat)}</span>
+        <h4 style="margin:4px 0;">${esc(d.title || "Document sans titre")}</h4>
+        <p style="margin:4px 0;font-size:0.9rem;opacity:.85;">${esc(d.date || "")}${desc ? " — " + esc(desc) : ""}</p>
+        ${hasFile ? `<p style="margin:4px 0;font-size:0.85rem;">📎 ${esc(d.fileName || "Pièce jointe")}</p>` : ""}
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        ${hasFile ? `<a href="${d.fileData}" download="${esc(d.fileName || d.title)}" style="padding:6px 10px;border-radius:6px;border:1px solid #c7a354;text-decoration:none;color:inherit;font-size:0.85rem;">⬇️ Télécharger</a>` : ""}
+        <button type="button" onclick="openAssocDoc('${esc(d.id)}')">👁️ Voir</button>
+        ${canEdit ? `<button type="button" onclick="deleteAssocDoc('${esc(d.id)}')">🗑️ Supprimer</button>` : ""}
+      </div>
+    </div>`;
+  }).join("");
+}
+
+function renderAssocDocsListOnly() {
+  const container = document.getElementById("assocDocsListContainer");
+  const countEl = document.getElementById("assocDocsCount");
+  const docs = getAssocDocsList();
+  if (countEl) {
+    const q = (window.__assocSearchQuery || "").trim().toLowerCase();
+    const catFilter = (window.__assocSearchCategory || "").trim().toLowerCase();
+    const filteredCount = docs.filter(d => {
+      const cat = (d.category || d.type || "Autre").toLowerCase();
+      if (catFilter && cat !== catFilter) return false;
+      if (!q) return true;
+      return [d.title || "", d.category || d.type || "", d.date || "", d.note || d.summary || "", d.fileName || ""].join(" ").toLowerCase().includes(q);
+    }).length;
+    countEl.textContent = (q || catFilter) ? `${filteredCount} / ${docs.length}` : String(docs.length);
+  }
+  if (container) {
+    container.innerHTML = buildAssocDocsListHtml(docs);
+  }
+}
+
+function deleteAssocDoc(id) {
+  if (!canEditAssocDocs()) {
+    alert("Seules la Présidente et la Secrétaire peuvent supprimer des documents dans Vie de l'association.");
+    return;
+  }
+  deleteItem("meetings", id);
 }
 
 function handleAssocDocFile(file) {
@@ -1389,6 +1483,10 @@ function handleAssocDocFile(file) {
 }
 
 function addAssocDoc() {
+  if (!canEditAssocDocs()) {
+    alert("Seules la Présidente et la Secrétaire peuvent ajouter des documents dans Vie de l'association.");
+    return;
+  }
   const catEl = document.getElementById("assocCategory");
   const titleEl = document.getElementById("assocTitle");
   const noteEl = document.getElementById("assocNote");
@@ -1456,34 +1554,18 @@ function openAssocDoc(id) {
 
 function renderAssocDocsView() {
   const docs = getAssocDocsList();
+  const canEdit = canEditAssocDocs();
   const optionsHtml = DEFAULT_ASSOC_CATEGORIES
     .map(c => `<option value="${esc(c)}">${esc(c)}</option>`)
     .join("");
+  const filterOptionsHtml = `<option value="">Toutes les catégories</option>` + DEFAULT_ASSOC_CATEGORIES
+    .map(c => `<option value="${esc(c)}"${(window.__assocSearchCategory || "") === c ? " selected" : ""}>${esc(c)}</option>`)
+    .join("");
 
-  const listHtml = docs.length === 0
-    ? `<p style="opacity:.75;">Aucun document déposé pour le moment.</p>`
-    : docs.map(d => {
-        const cat = d.category || d.type || "Autre";
-        const desc = d.note || d.summary || "";
-        const hasFile = !!d.fileData;
-        return `<div class="panel" style="margin-top:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
-          <div style="flex:1;min-width:220px;">
-            <span class="pill ok" style="margin-bottom:6px;display:inline-block;">${esc(cat)}</span>
-            <h4 style="margin:4px 0;">${esc(d.title || "Document sans titre")}</h4>
-            <p style="margin:4px 0;font-size:0.9rem;opacity:.85;">${esc(d.date || "")}${desc ? " — " + esc(desc) : ""}</p>
-            ${hasFile ? `<p style="margin:4px 0;font-size:0.85rem;">📎 ${esc(d.fileName || "Pièce jointe")}</p>` : ""}
-          </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            ${hasFile ? `<a href="${d.fileData}" download="${esc(d.fileName || d.title)}" style="padding:6px 10px;border-radius:6px;border:1px solid #c7a354;text-decoration:none;color:inherit;font-size:0.85rem;">⬇️ Télécharger</a>` : ""}
-            <button type="button" onclick="openAssocDoc('${esc(d.id)}')">👁️ Voir</button>
-            <button type="button" onclick="deleteItem('meetings','${esc(d.id)}')">🗑️ Supprimer</button>
-          </div>
-        </div>`;
-      }).join("");
-
-  return `<div class="panel" id="assocForm" data-assoc-form="1">
+  const formHtml = canEdit
+    ? `<div class="panel" id="assocForm" data-assoc-form="1">
     <h2 style="margin-top:0;">🗓️ Vie de l'association — Dépôt de documents</h2>
-    <p style="opacity:.85;margin-top:4px;">Déposez et classez les documents officiels de l'association (AG, AG extraordinaire, Conseil d'administration, Bureau, Règlement intérieur, Statuts, Bilans comptables, Autre).</p>
+    <p style="opacity:.85;margin-top:4px;">Déposez et classez les documents officiels de l'association. Modification réservée à la <strong>Présidente</strong> et à la <strong>Secrétaire</strong> ; consultation selon la matrice des droits.</p>
 
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:14px;">
       <div>
@@ -1516,11 +1598,25 @@ function renderAssocDocsView() {
     <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap;">
       <button type="button" onclick="addAssocDoc()" style="padding:10px 16px;border-radius:8px;background:#c7a354;color:#181b1c;border:none;font-weight:600;cursor:pointer;">➕ Ajouter le document</button>
     </div>
-  </div>
+  </div>`
+    : `<div class="panel">
+    <h2 style="margin-top:0;">🗓️ Vie de l'association — Documents</h2>
+    <p style="opacity:.85;margin-top:4px;">🔒 Lecture seule : seuls les profils <strong>Présidente</strong> et <strong>Secrétaire</strong> peuvent ajouter ou supprimer des documents dans ce dossier.</p>
+  </div>`;
+
+  return `${formHtml}
 
   <div class="panel" style="margin-top:14px;">
-    <h3 style="margin-top:0;">Documents déposés (${docs.length})</h3>
-    ${listHtml}
+    <h3 style="margin-top:0;">Documents déposés (<span id="assocDocsCount">${docs.length}</span>)</h3>
+    <div style="display:grid;grid-template-columns:2fr 1fr;gap:10px;margin:10px 0 6px 0;">
+      <input id="assocSearchInput" type="search" value="${esc(window.__assocSearchQuery || "")}" oninput="setAssocSearchQuery(this.value)" placeholder="🔍 Rechercher un document (titre, date, mot-clé, fichier)..." style="width:100%;padding:8px 10px;border-radius:8px;">
+      <select id="assocSearchCategory" onchange="setAssocSearchCategory(this.value)" style="width:100%;padding:8px;border-radius:8px;">
+        ${filterOptionsHtml}
+      </select>
+    </div>
+    <div id="assocDocsListContainer">
+      ${buildAssocDocsListHtml(docs)}
+    </div>
   </div>`;
 }
 
